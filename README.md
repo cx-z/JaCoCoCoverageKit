@@ -1,69 +1,103 @@
-# Android coverage development
+# JaCoCoCoverageKit
 
-SDK version: **0.1.0**. The runtime AAR uses this Gradle project version;
-JaCoCo and other analysis dependencies retain their own versions.
+**中文** | [English](README.en.md)
 
-Source repository: [AndroidCodeCoverageKit](https://github.com/cx-z/AndroidCodeCoverageKit).
-Build tools and verification scripts share the server's Python analysis and
-artifact validation modules. Paths are anchored to this SDK checkout. The default
-companion server is `../server`; set `COVERAGE_SERVER_ROOT` to use another location.
-Relative overrides use the SDK repository root, never the caller's cwd. The server
-can select this source checkout using `COVERAGE_ANDROID_SDK_ROOT` relative to its
-own repository. Browser verification accepts `COVERAGE_EXTENSION_ROOT` with the
-same SDK-relative rule. Neither checkout needs a fixed parent directory name. Source commits are separate from packaged SDK releases.
+**CodeCoverageHub 的 Android 覆盖率采集 SDK、构建工具与 JaCoCo 分析 helper。**
 
-Current scope: **Debug/main-process support is implemented; P4 follow-up classification gaps and shared-service activation are tracked in the latest development status. No SDK publication.**
-The implementation and acceptance contracts are in
-[`../tasks/android_coverage_technical_design.md`](../tasks/android_coverage_technical_design.md)
-and [`../tasks/android_coverage_execution_plan.md`](../tasks/android_coverage_execution_plan.md).
-Development status is tracked separately in
-[`../tasks/android_coverage_development_status.md`](../tasks/android_coverage_development_status.md).
+本项目是 [CodeCoverageHub](https://github.com/cx-z/CodeCoverageHub) 的组成部分。当前面向 Android 内部 Coverage Debug 包的主进程，采集并持久化 JaCoCo exec 数据，由用户主动上传到 [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer)，再由服务端分析并关联 GitLab MR 变更。
 
-Start with [`p0/README.md`](p0/README.md). The server implements Android registration/receipt schemas, v5 migration and an explicit
-trusted engine dispatch with explicit unavailable handling for missing helper installations; see [`../server/docs/android_protocol.md`](../server/docs/android_protocol.md).
-P2 implementation includes the [build tool](build_tool/README.md),
-[public Gradle exporter](gradle/coverage.init.gradle), [runtime AAR](runtime/README.md)
-and [locked helper](helper/README.md). The separate formal analyzer uses fixed originals/source snapshots, same-Build OR, strict instruction-line evidence and immutable publication. Capability reports installed helper availability; it is false when configuration or tool identities are missing/invalid. Stage and target-device evidence are tracked separately; cross-Build compiler proofs and MR history are implemented by T11/T12.
+SDK 版本为 **0.1.0**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
 
-Both accepted variants use the same runtime AAR and generic build/analysis path.
-The [runtime console](runtime/README.md#coverage-console) provides an SDK-owned
-detail page, manual server URL override and health/probe/upload diagnostics;
-hosts supply only their Debug navigation entry.
-The explicitly derived, SHA-pinned `jacoco-0.8.16-asm-bounds-v1` core handles
-supported complex class control flow with finite ASM budgets; see the helper
-README for provenance and reproducible verification. No consumer/flavor branch
-or module whitelist selects instrumentation. The device agent stays upstream
-0.8.16; host network-tool fixes belong to their owning SDK.
+## 与 Hub 和服务端的关系
 
-## P3 development
+| 项目 | 职责 |
+| --- | --- |
+| [CodeCoverageHub](https://github.com/cx-z/CodeCoverageHub) | 平台架构、仓库导航与整体接入流程 |
+| JaCoCoCoverageKit（本仓库） | 构建身份与分析材料导出、Android 本地采集和上传、JaCoCo helper |
+| [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) | 项目登记、Cycle / Build / Run 接收、可信引擎分派、分析、历史映射和报告 |
+| [GitLabCoverageExtension](https://github.com/cx-z/GitLabCoverageExtension) | 可选的 MR diff 展示，从服务端读取结果 |
 
-Production helper compiler structures, independent Build completions, formal
-method/fragment proofs and the shared MR line adapter are now implemented. Web
-provides Android/JaCoCo/variant and strict partial semantics plus root-isolated
-full Build source inspection. P3 isolated acceptance has passed; see the latest tasks development status for
-proof boundaries and separate target-device/resource acceptance evidence. P4 target-device, iOS compatibility and deployment-kit gates, including the subsequently reopened source-classification and real-browser checks, have passed within the documented scope. Live service activation requires operator authorization.
-`verification/verify_history_structure.py` exercises real Java/Kotlin compiler
-and exec inputs; `verify_history_pipeline.py` exercises real fixture APK Builds,
-HTTP and the production worker. Neither constitutes T15/T16 device acceptance.
+```mermaid
+flowchart LR
+    Build["构建工具 + Gradle exporter"] -->|"注册 Build 与分析材料"| Server["CodeCoverageServer"]
+    Runtime["Android runtime AAR"] -->|"主动上传 exec Run"| Server
+    Server --> Helper["匹配的 JaCoCo helper"]
+    Helper --> Server
+    Server --> Web["Web 报告"]
+    Server --> Extension["GitLabCoverageExtension"]
+```
 
-## P4 acceptance and delivery boundary
+SDK 不计算 MR diff 或历史覆盖继承。服务端按已登记项目选择分析引擎，并独立分析每个 Build。Android 与 iOS 共用服务地址、Cycle 页面和浏览器扩展，但每个业务项目仍需登记、安装有效分析依赖并上传真实数据。
 
-Target-host device, multiple Build/launch, real GitLab/MV3/Web, minimal new iOS
-compatibility, isolated cleanup/migration/failure and standalone analysis-kit
-verification have recorded evidence. See the latest task development status and acceptance record for the full matrix, subsequent gaps and
-which adversarial cases use isolated real inputs. The only first-phase process is
-the main process. Native, Release/R8, dynamic code and IPC remain unsupported.
-Android original inputs and independent completed evidence are retained; LLVM
-compaction never authorizes Android deletion. Capacity includes successive
-immutable results and decoded historical graphs, not just exec bytes. Volume
-optimization is a separate next phase. No live deployment or SDK publication is
-implied by acceptance. Both platforms share one extension/server origin and the
-existing Cycle/report pages. Registration, analyzer installation and matching
-Cycle/Build/Run receipt are still required in that actual runtime.
+## 仓库内组件
 
-The completed source-classification sidecar uses `android-source-classification/2`:
-missing XML rows alone never prove non-measurability. Compiler/source/root binding
-and method line-table completeness are checked before structural exclusions;
-measured instructions and valid historical hits take precedence. Unproven full
-Build rows remain unknown. See `server/docs/android_protocol.md` and the final P4
-acceptance record for evidence and resource limits.
+| 入口 | 用途 |
+| --- | --- |
+| [build_tool/README.md](build_tool/README.md) | `prepare → build → register`、构建上下文与分发校验 |
+| [gradle/coverage.init.gradle](gradle/coverage.init.gradle) | 可选的 Coverage Debug exporter，通过公开 AGP API 导出分析材料并注入运行时 |
+| [runtime/README.md](runtime/README.md) | 独立 AAR、快照队列、接收凭据与原生控制台 |
+| [helper/README.md](helper/README.md) | 锁定的 JaCoCo 引擎、安装验证与服务端分析包 |
+| [verification/README.md](verification/README.md) | 验证工具及其证明范围 |
+
+## 接入前准备
+
+1. 按 [服务端部署指引](https://github.com/cx-z/CodeCoverageServer/blob/main/README.md) 部署兼容服务，登记 Android 业务项目，并准备 GitLab 与业务源码的读取权限。
+2. 按 runtime / helper 文档准备匹配的 JDK、Gradle、AGP 和 Android SDK。当前 runtime 文档指定 AGP 8.10.1、JDK 21 和 SDK 35；宿主完整工具链以所选版本的构建说明为准。
+3. 构建独立 runtime AAR 和 helper 安装目录，并在服务端配置有效的 Android 分析引擎。安装缺失或身份校验失败时，应明确显示不可用。
+4. 在 Web `/cycles/` 提交已登记项目的 MR，取得 `cycle_id`。
+
+构建工具复用服务端 Python 分析与校验模块，可用 `COVERAGE_SERVER_ROOT` 指定 CodeCoverageServer 源码位置。服务端可用 `COVERAGE_ANDROID_SDK_ROOT` 指定本 SDK 源码位置。两者的相对配置分别以配置所属仓库根目录为基准；也支持绝对路径，无需依赖特定父目录名称。
+
+用于真实浏览器验证的 `COVERAGE_EXTENSION_ROOT` 相对本 SDK 仓库根目录解析。宿主 App 不需要打包服务端或插件源码。服务端所需 JDK、helper 来源材料及安装身份要求见 helper 文档与 [Android 协议](https://github.com/cx-z/CodeCoverageServer/blob/main/docs/android_protocol.md)。
+
+## 构建与测试流程
+
+1. 固定干净的业务源码提交，为完整 Debug variant 创建私有构建上下文。标准 `debug` 和带 flavor 的完整名称可按构建文档选择。
+2. 使用彼此不同的 `COVERAGE_PACKAGING_TOKEN` 与 `COVERAGE_RUN_UPLOAD_TOKEN` 提供构建和上传权限；不要通过命令行参数传递 Token。
+3. 按构建说明执行 `prepare → build → register`。从本仓库根目录可使用以下命令入口查看参数：
+
+   ```bash
+   PYTHONPATH=build_tool python3 -m coverage_android --help
+   ```
+
+4. `build` 和 `register` 使用匹配的进程级 `JAVA_HOME`；helper 的 `--java` 参数不能替代 Gradle 或 apksigner 的 Java 配置。
+5. 仅分发注册与产物校验成功的 APK。注册重试使用同一份冻结产物，重新构建需要新的构建上下文。
+6. 在宿主 Debug 菜单提供控制台入口，执行测试后主动上传，并在服务端查看该 Cycle 的成功分析结果。
+
+控制台入口由宿主提供，页面与采集逻辑由 SDK 维护：
+
+```java
+CoverageRuntime.install(application).openConsole(activity);
+```
+
+具体类型引用与运行时初始化方式见 runtime 文档。可选 exporter 只在 Coverage Debug 注入 AAR 与 metadata；普通 Debug 和 Release 不应携带它们。
+
+## 采集、上传与分析边界
+
+- 启动及生命周期快照在本地执行；只有明确的上传、健康检查或探测操作联网。
+- 覆盖安装不改变待上传对象原有的 Cycle / Build 身份。上传接收凭据必须通过完整校验，失败或未知响应保留相应数据。
+- 当前仅支持主进程；Native、Release / R8、动态代码和 IPC 不在支持范围内。没有客户端跨启动合并或自动后台上传。
+- 服务端仅在同一 Build 内合并匹配的原始 class / exec；历史继承需独立的源码及编译证据。部分指令命中的行保留未完全覆盖语义。
+- 引擎使用固定的 `jacoco-0.8.16-asm-bounds-v1` 派生核心及完整性清单，设备 agent 保持上游 0.8.16。来源、预算与复现说明见 helper 文档。
+- Android 原始输入与完成证据的保留规则由服务端维护，LLVM compaction 不能授权 Android 删除。容量需计入分析输出和历史证据，不能只计算 exec 字节。
+
+## 接入完成检查
+
+- 服务端已登记正确项目，且 Android 分析引擎有效；`/health` 可达本身不足以证明接入成功。
+- 已验证测试 APK 的 Cycle / Build / variant 与预期一致。
+- 执行测试后产生待上传数据，显式上传得到有效接收凭据。
+- 服务端完成分析并显示适用报告；如安装插件，MR diff 展示同一服务的结果。
+
+源码测试、设备生命周期验证、SDK 发布与真实服务启用是不同事项。构建成功不能证明突然断电安全、设备资源预算或所有宿主兼容性。
+
+## 开发与问题定位
+
+从本仓库根目录运行构建工具单元测试：
+
+```bash
+PYTHONPATH=build_tool python3 -m unittest discover -s build_tool/tests -q
+```
+
+runtime 的 `assembleDebug`、`testDebugUnitTest`、`lintDebug` 和 helper 验证按各自 README 执行。运行配置、凭证、构建上下文和验证产物保持在 Git 之外。
+
+Android 构建、采集或 helper 问题提交到 [本仓库 Issues](https://github.com/cx-z/JaCoCoCoverageKit/issues)；服务端登记、协议或报告问题见 [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer)。整体接入导航见 [Hub 指南](https://github.com/cx-z/CodeCoverageHub/blob/main/docs/getting-started.md)。
