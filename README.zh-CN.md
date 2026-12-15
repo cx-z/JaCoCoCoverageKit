@@ -53,6 +53,22 @@ SDK 不计算 MR diff 或历史覆盖继承。服务端按已登记项目选择�
 
 用于真实浏览器验证的 `COVERAGE_EXTENSION_ROOT` 相对本 SDK 仓库根目录解析。宿主 App 不需要打包服务端或插件源码。服务端所需 JDK、helper 来源材料及安装身份要求见 helper 文档与 [Android 协议](https://github.com/cx-z/CodeCoverageServer/blob/main/docs/android_protocol.md)。
 
+## 从源码构建运行时与分析工具
+
+使用文档对应的工具链：JDK 21、Gradle 8.13、AGP 8.10.1 和 Android SDK 35。本仓库不包含 Gradle Wrapper，需要提供已安装的 Gradle 可执行文件。先为 Gradle 配置 Android SDK，再从本仓库根目录执行：
+
+```bash
+JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p runtime assembleDebug
+JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p helper installDist
+```
+
+预期产物：
+
+- `runtime/build/outputs/aar/coverage-runtime-debug.aar`：供 `coverage_android prepare/build` 使用。
+- `helper/build/install/android-coverage-helper/`：包含 `engine.json`、锁定的 Jar 和上游来源的 helper 安装目录，作为构建工具的 `--helper` 参数。
+
+helper 构建会核对依赖与引擎身份；不要修改依赖摘要或生成清单来绕过不匹配。按 [helper 文档](helper/README.md) 保留源码与安装材料，在注册真实 Build 前配置并验证服务端的匹配安装。产出这些文件不等于发布 AAR、部署服务或验证宿主 APK。
+
 ## 构建与测试流程
 
 1. 固定干净的业务源码提交，为完整 Debug variant 创建私有构建上下文。标准 `debug` 和带 flavor 的完整名称可按构建文档选择。
@@ -104,3 +120,7 @@ PYTHONPATH=build_tool python3 -m unittest discover -s build_tool/tests -q
 runtime 的 `assembleDebug`、`testDebugUnitTest`、`lintDebug` 和 helper 验证按各自 README 执行。运行配置、凭证、构建上下文和验证产物保持在 Git 之外。
 
 Android 构建、采集或 helper 问题提交到 [本仓库 Issues](https://github.com/cx-z/JaCoCoCoverageKit/issues)；服务端登记、协议或报告问题见 [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer)。整体接入导航见 [Hub 指南](https://github.com/cx-z/CodeCoverageHub/blob/main/docs/getting-started.md)。
+
+## 许可
+
+本仓库自有内容采用 [Apache License 2.0](LICENSE)。第三方依赖及其派生组件保留各自的许可证与声明，本仓库许可证不替代这些条款。

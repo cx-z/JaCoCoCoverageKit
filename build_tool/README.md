@@ -6,8 +6,8 @@ including source, generated inputs and precompiled artifacts. Read the tasks
 development status for the actual device/report gate; registration alone does
 not prove runtime acceptance.
 
-Run with `PYTHONPATH=android_sdk/build_tool python3 -m coverage_android` from the
-platform directory. Supply packaging and restricted Run credentials through
+Run with `PYTHONPATH=build_tool python3 -m coverage_android` from this SDK
+repository root. Supply packaging and restricted Run credentials through
 `COVERAGE_PACKAGING_TOKEN` and `COVERAGE_RUN_UPLOAD_TOKEN`; never CLI arguments.
 The tokens must differ. Packaging credentials exist only in the HTTP client.
 The private context and generated APK asset contain only the restricted token.

@@ -2,15 +2,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-JaCoCoCoverageKit is the Android Runtime Code Coverage SDK, build tooling, and JaCoCo analysis helper for CodeCoverageHub, primarily targeting Kotlin apps and also supporting Java within the documented Coverage Debug scope.
+JaCoCoCoverageKit is the Android runtime code coverage SDK, build tooling and JaCoCo analysis helper for [CodeCoverageHub](https://github.com/cx-z/CodeCoverageHub). It primarily targets Kotlin apps and also supports Java within the documented internal main-process Coverage Debug scope.
 
-It provides Code Coverage Collection during Real-device Testing and Manual QA Testing, local exec persistence, and explicit upload. CodeCoverageServer owns Code Coverage Analysis, Git Diff Coverage, and reports; this repository supplies its JaCoCo helper. Current support is limited to the main process of internal Debug builds; build the AAR and helper from source.
+During real-device and manual QA testing, the SDK collects and persists JaCoCo exec data for explicit upload. [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) invokes the matching helper and owns coverage analysis, Git diff coverage, historical mapping and reports. Build the runtime AAR and helper from source; Release / R8, Native, multiple processes and dynamic code are unsupported.
 
-**Android coverage SDK, build tooling, and JaCoCo analysis helper for CodeCoverageHub.**
-
-Part of [CodeCoverageHub](https://github.com/cx-z/CodeCoverageHub/blob/main/README.md), this project currently targets the main process of internal Android Coverage Debug packages. It collects and persists JaCoCo exec data, uploads it to [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer/blob/main/README.md) on user request, and lets the server analyze it against GitLab MR changes.
-
-SDK version: **0.1.0**. The runtime AAR uses this project version; JaCoCo, AGP, and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Build components as documented and pin compatible versions.
+SDK version: **0.1.0**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
 
 ## Relationship to Hub and the server
 
@@ -54,6 +50,22 @@ The SDK does not calculate MR diffs or historical inheritance. The server select
 Build tools reuse server Python analysis and validation modules. Set `COVERAGE_SERVER_ROOT` to locate CodeCoverageServer source. The server can use `COVERAGE_ANDROID_SDK_ROOT` to locate this SDK source. Relative overrides resolve from their respective owning repository roots; absolute paths are also supported, without depending on a particular parent directory name.
 
 For real browser verification, `COVERAGE_EXTENSION_ROOT` resolves relative to this SDK repository root. Host apps do not package server or extension source. See the helper documentation and [Android protocol](https://github.com/cx-z/CodeCoverageServer/blob/main/docs/android_protocol.md) for server JDK, helper source materials, and installation identity requirements.
+
+## Build runtime and helper from source
+
+Use the documented toolchain: JDK 21, Gradle 8.13, AGP 8.10.1 and Android SDK 35. This repository does not include a Gradle wrapper; provide your installed Gradle executable. Ensure the Android SDK is configured for Gradle, then run from this repository root:
+
+```bash
+JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p runtime assembleDebug
+JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p helper installDist
+```
+
+Expected outputs:
+
+- `runtime/build/outputs/aar/coverage-runtime-debug.aar`: consumed by `coverage_android prepare/build`.
+- `helper/build/install/android-coverage-helper/`: installed helper with `engine.json`, pinned jars and upstream lineage. Use this directory for the build tool's `--helper` argument.
+
+The helper build verifies locked dependency/profile identities. Do not edit dependency hashes or generated manifests to bypass a mismatch. Keep source and installation together as described in [helper documentation](helper/README.md), and configure/verify the matching installation on the server before registering a real Build. Producing these files does not publish an AAR, deploy a server or validate a host APK.
 
 ## Build and test workflow
 
@@ -106,3 +118,7 @@ PYTHONPATH=build_tool python3 -m unittest discover -s build_tool/tests -q
 Run runtime `assembleDebug`, `testDebugUnitTest`, `lintDebug`, and helper verification according to their READMEs. Keep runtime configuration, credentials, build contexts, and verification artifacts outside Git.
 
 Report Android build, collection, or helper issues in [this repository's Issues](https://github.com/cx-z/JaCoCoCoverageKit/issues). For server registration, protocols, or reports, see [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer/blob/main/README.md). For overall integration, see the [Hub guide](https://github.com/cx-z/CodeCoverageHub/blob/main/docs/getting-started.en.md).
+
+## License
+
+Original content in this repository is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies and derived components retain their own licenses and notices; this license does not replace those terms.
