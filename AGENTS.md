@@ -1,4 +1,8 @@
-# Repository path ownership
+# JaCoCoCoverageKit agent routing
+
+This [CodeCoverageHub](https://github.com/cx-z/CodeCoverageHub) component owns Android main-process Coverage Debug collection, build tools and the JaCoCo helper. The server owns Git diff analysis and report publication. Source implementation, device validation, AAR publication and actual deployment are separate states.
+
+## Repository path ownership
 
 - Read `README.md`, then the relevant build_tool/runtime/helper README before code.
 - Anchor SDK files to this repository root, independent of cwd and parent directory names.
