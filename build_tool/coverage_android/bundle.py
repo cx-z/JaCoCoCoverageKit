@@ -9,8 +9,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_STORED
 from .identity import digest, encoded, verify_repository, freeze_repository, durable_copy, file_digest
 from .origins import artifacts as resolved_artifacts
 
-SERVER = Path(__file__).resolve().parents[3] / "server"
-sys.path.insert(0, str(SERVER))
+from .paths import SERVER_ROOT
+sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.storage.android_class import class_identity, jacoco_class_id
 from ioscoverage.storage.android_agp_policy import exclusion_reason
 from ioscoverage.storage.android_dex import defined_classes

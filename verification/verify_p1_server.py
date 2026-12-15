@@ -19,8 +19,9 @@ import time
 import uuid
 from zipfile import ZipFile
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PLATFORM / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.projects import ProjectRegistry
 from ioscoverage.runtime import RuntimePaths
 from ioscoverage.server.bootstrap import create_server
@@ -57,7 +58,7 @@ def prepare(args):
     """Binds real compiler outputs and their pre/post source digests to fixed test Git."""
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    fixture = PLATFORM / 'android_sdk/p0/fixture'
+    fixture = SDK_ROOT / 'p0/fixture'
     original = fixture / 'app/build/outputs/apk/primary/debug/app-primary-debug.apk'
     archive = fixture / 'app/build/p0/primaryDebug/report-classes'
     inventory = json.loads((archive.parent / 'module-inputs.json').read_text())
@@ -211,12 +212,12 @@ def verify(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--jdk',type=Path,required=True)
-    parser.add_argument('--build-tools',type=Path,required=True)
-    parser.add_argument('--execution',type=Path,required=True)
+    parser.add_argument('--output',type=repository_path,required=True)
+    parser.add_argument('--jdk',type=repository_path,required=True)
+    parser.add_argument('--build-tools',type=repository_path,required=True)
+    parser.add_argument('--execution',type=repository_path,required=True)
     args = parser.parse_args()
     for field in ("output", "jdk", "build_tools", "execution"):
         setattr(args, field, getattr(args, field).resolve())
-    os.chdir(PLATFORM / "server")
+    os.chdir(SERVER_ROOT)
     verify(args)

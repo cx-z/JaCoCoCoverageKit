@@ -9,8 +9,9 @@ import resource
 import sys
 import time
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(PLATFORM/'server'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0,str(SERVER_ROOT))
 
 from ioscoverage.analysis.android.source_classification import classify,verified_lines
 from ioscoverage.analysis.mapping.source_non_executable import non_executable_lines
@@ -20,8 +21,8 @@ from ioscoverage.storage.reports import CoverageReportStore
 def main():
     """Validate completion, replay every old unknown, and record cost and unchanged counts."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--result',type=Path,required=True)
-    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--result',type=repository_path,required=True)
+    parser.add_argument('--output',type=repository_path,required=True)
     args = parser.parse_args()
     result, output = args.result.resolve(),args.output.resolve()
     if output.exists():

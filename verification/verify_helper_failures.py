@@ -6,8 +6,9 @@ from pathlib import Path
 import struct
 import sys
 
-PLATFORM=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(PLATFORM/'server'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0,str(SERVER_ROOT))
 from ioscoverage.analysis.command_runner import EvidenceCommandRunner
 
 
@@ -55,5 +56,5 @@ def verify(args):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ('work','execution','output','jdk','helper'):p.add_argument('--'+name,type=Path,required=True)
+    for name in ('work','execution','output','jdk','helper'):p.add_argument('--'+name,type=repository_path,required=True)
     verify(p.parse_args())

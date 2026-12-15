@@ -9,17 +9,19 @@ from pathlib import Path
 import sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
-from create_runtime_fixture import PLATFORM
-sys.path.insert(0,str(PLATFORM/'server'))
+from create_runtime_fixture import SDK_ROOT, SERVER_ROOT
+from coverage_android.paths import EXTENSION_ROOT, repository_path
+sys.path.insert(0,str(SERVER_ROOT))
 from ioscoverage.web.pages.report import render_coverage_report_page
 
 
 def serve(args):
+    """Serve isolated browser evidence and configured extension assets."""
     pipeline=args.pipeline.resolve();output=args.output.resolve()
     if not (pipeline.parent/'p3-fixture.json').is_file() or output.exists():raise ValueError('new isolated browser output required')
     output.mkdir(mode=0o700)
     presentation=json.loads((pipeline/'presentation.json').read_bytes());extension_presentation=json.loads((pipeline/'extension-presentation.json').read_bytes());details=json.loads((pipeline/'presentation-details.json').read_bytes())
-    cycle=presentation['cycle']['id'];extension=PLATFORM/'chrome_plugins/IOSCoverageGitLabExtension'
+    cycle=presentation['cycle']['id'];extension=EXTENSION_ROOT
     assets=['src/shared/origins.js','src/shared/contracts.js','src/background/api-client.js','src/content/gitlab-url.js',
             'src/content/gitlab-dom-adapter.js','src/content/coverage-renderer.js','src/content/file-annotations.js','src/content/entry.js']
     class Handler(BaseHTTPRequestHandler):
@@ -75,5 +77,5 @@ def serve(args):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--pipeline',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--pipeline',type=repository_path,required=True);p.add_argument('--output',type=repository_path,required=True)
     serve(p.parse_args())

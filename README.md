@@ -1,9 +1,13 @@
 # Android coverage development
 
 Source repository: [AndroidCodeCoverageKit](https://github.com/cx-z/AndroidCodeCoverageKit).
-Keep this checkout in the platform's `android_sdk/` directory beside `server/`;
-the build tools and verification scripts share the server's Python analysis and
-artifact validation modules. Source commits are separate from packaged SDK releases.
+Build tools and verification scripts share the server's Python analysis and
+artifact validation modules. Paths are anchored to this SDK checkout. The default
+companion server is `../server`; set `COVERAGE_SERVER_ROOT` to use another location.
+Relative overrides use the SDK repository root, never the caller's cwd. The server
+can select this source checkout using `COVERAGE_ANDROID_SDK_ROOT` relative to its
+own repository. Browser verification accepts `COVERAGE_EXTENSION_ROOT` with the
+same SDK-relative rule. Neither checkout needs a fixed parent directory name. Source commits are separate from packaged SDK releases.
 
 Current scope: **Debug/main-process support is implemented; P4 follow-up classification gaps and shared-service activation are tracked in the latest development status. No SDK publication.**
 The implementation and acceptance contracts are in

@@ -9,8 +9,9 @@ import shutil
 import subprocess
 import sys
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PLATFORM / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.analysis.android.toolchain import verify_helper
 
 
@@ -20,19 +21,19 @@ def package(args):
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
     os.umask(0o077)
     manifest = verify_helper(args.helper)
-    shutil.copytree(PLATFORM / "server/ioscoverage", output / "server/ioscoverage",
+    shutil.copytree(SERVER_ROOT / 'ioscoverage', output / "server/ioscoverage",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     sources = output / "android_sdk/helper"
     for relative in manifest["sources"]:
         target = sources / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(PLATFORM / "android_sdk/helper" / relative, target)
+        shutil.copyfile(SDK_ROOT / 'helper' / relative, target)
     shutil.copytree(args.helper, output / "helper")
     shutil.copytree(args.jdk, output / "jdk", symlinks=True)
     config = output / "smoke-runtime/config"
     config.mkdir(parents=True)
     (config / "android_analysis.json").write_text(json.dumps(dict(
-        java=str(output / "jdk/bin/java"), helper_home=str(output / "helper"))))
+        java="../jdk/bin/java", helper_home="../helper")))
     # Isolated Python imports and empty build/cache environment prove layout closure.
     smoke = "import sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);from ioscoverage.analysis.android.toolchain import load;load(Path(sys.argv[2]));print('standalone installation verified')"
     result = subprocess.run([sys.executable, "-I", "-c", smoke, str(output / "server"), str(config.parent)],
@@ -52,5 +53,5 @@ def package(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("helper", "jdk", "output"):
-        parser.add_argument("--" + name, type=Path, required=True)
+        parser.add_argument("--" + name, type=repository_path, required=True)
     package(parser.parse_args())

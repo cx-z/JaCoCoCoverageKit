@@ -14,8 +14,9 @@ import subprocess
 import sys
 import time
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PLATFORM / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.lifecycle.cleanup import RuntimeDataCleaner
 from ioscoverage.runtime import RuntimePaths
 
@@ -60,7 +61,7 @@ def verify(args):
     if inventory(runtime) != before:
         raise AssertionError("Android cleanup changed protected files")
     started = time.monotonic()
-    command = [sys.executable, str(PLATFORM / "android_sdk/verification/verify_formal_analysis.py"),
+    command = [sys.executable, str(SDK_ROOT / 'verification/verify_formal_analysis.py'),
                "--work", str(source / "work"), "--runtime", str(runtime)]
     peaks = {}
     with (output / "analysis.log").open("wb") as log:
@@ -96,6 +97,6 @@ def verify(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, required=True, help="Stopped disposable host pipeline directory")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--source", type=repository_path, required=True, help="Stopped disposable host pipeline directory")
+    parser.add_argument("--output", type=repository_path, required=True)
     sys.exit(verify(parser.parse_args()))

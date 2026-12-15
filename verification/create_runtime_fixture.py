@@ -6,17 +6,20 @@ runtime dependency and artifacts are supplied by the real prepare/build tool.
 
 import argparse
 from pathlib import Path
+import sys
 import shutil
 import subprocess
 
-PLATFORM = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
 
 
 def create(output):
+    """Copy SDK-owned fixture sources into a new disposable output repository."""
     output = output.resolve()
     if output.exists():
         raise ValueError('fixture destination already exists')
-    shutil.copytree(PLATFORM / 'android_sdk/p0/fixture',output,
+    shutil.copytree(SDK_ROOT / 'p0/fixture',output,
                     ignore=shutil.ignore_patterns('build','.gradle','.kotlin'))
     script = output / 'app/build.gradle'
     script.write_text(script.read_text().replace("applicationId 'coverage.fixture.p0'","applicationId 'coverage.fixture.p2'"))
@@ -40,5 +43,5 @@ def create(output):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--output',type=repository_path,required=True)
     create(p.parse_args().output)

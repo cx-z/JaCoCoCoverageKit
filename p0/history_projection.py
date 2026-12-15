@@ -4,7 +4,9 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SERVER_ROOT
+sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.analysis.diff.git_diff_parser import GitFileStatus, parse_unified_zero_patch
 from ioscoverage.analysis.mapping.source_region import build_file_line_mapping
 from ioscoverage.analysis.mapping.mr_lines import verified_line_mapping

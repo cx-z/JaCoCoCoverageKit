@@ -18,8 +18,9 @@ from urllib.parse import urlsplit
 import uuid
 from zipfile import ZipFile
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM/'server'),str(PLATFORM/'android_sdk/build_tool')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from coverage_android.__main__ import prepare,build,register
 from coverage_android.identity import encoded,durable_json
 from ioscoverage.runtime import RuntimePaths
@@ -68,6 +69,7 @@ def verify(args):
             time.sleep(.2)
         raise AssertionError('worker timeout')
     def upload(work,label,hit):
+        """Generate fixture execution evidence using SDK-owned offline helper sources."""
         context = json.loads((work/'context.json').read_bytes())['metadata']
         manifest = json.loads((work/'manifest.json').read_bytes())
         attempt = output/(label+'-exec-'+uuid.uuid4().hex); attempt.mkdir()
@@ -81,7 +83,7 @@ def verify(args):
             (classes/'fixture/History.class').write_bytes(z.read(item['archive_path']))
         payload = attempt/'execution.exec'
         subprocess.run([str(java),'-Djacoco-agent.output=none','-Djacoco-agent.dumponexit=false','-cp',
-            str(PLATFORM/'android_sdk/p0/fixture/helper/build/install/helper/lib/*'),'coverage.helper.OfflineRun',str(classes),
+            str(SDK_ROOT / 'p0/fixture/helper/build/install/helper/lib/*'),'coverage.helper.OfflineRun',str(classes),
             str(attempt/'instrumented'),str(payload),'true' if hit else 'false'],check=True,capture_output=True)
         metadata = dict(schema_version=2,platform='android',profile_format='jacoco_exec',application_id=context['application_id'],
             variant=context['variant'],jacoco_version='0.8.16',run_id=str(uuid.uuid4()),cycle_id=context['cycle_id'],build_id=context['build_id'],
@@ -108,7 +110,7 @@ def verify(args):
     work=output/'work-B'
     prepare(argparse.Namespace(work=work,config=output/'config.json'))
     build(argparse.Namespace(work=work,gradle=args.gradle,java=java,
-        helper=PLATFORM/'android_sdk/helper/build/install/android-coverage-helper'))
+        helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
     register(argparse.Namespace(work=work,apksigner=args.apksigner,distribution=output/'distribution-B'))
     # A new package with no Run must leave the last completed A report readable.
     previous = store.get_report(config['cycle_id'])
@@ -142,6 +144,6 @@ def verify(args):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--java',type=Path,required=True);p.add_argument('--gradle',type=Path,required=True);p.add_argument('--apksigner',type=Path,required=True)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=repository_path,required=True)
+    p.add_argument('--java',type=repository_path,required=True);p.add_argument('--gradle',type=repository_path,required=True);p.add_argument('--apksigner',type=repository_path,required=True)
     verify(p.parse_args())

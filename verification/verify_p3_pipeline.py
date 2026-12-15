@@ -7,12 +7,13 @@ import signal
 import subprocess
 import sys
 import time
-from create_runtime_fixture import create,PLATFORM
+from create_runtime_fixture import create, SDK_ROOT
 from verify_graph_history import SOURCE
 from verify_history_pipeline import verify
 
 
 def run(args):
+    """Launch the SDK-owned pipeline script for a disposable graph fixture."""
     root=args.output.resolve()
     if root.exists() or root.parent!=Path('/private/tmp'):
         raise ValueError('new direct /private/tmp output required')
@@ -24,7 +25,7 @@ def run(args):
     subprocess.run(['git','-C',str(source),'add','.'],check=True)
     subprocess.run(['git','-C',str(source),'-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','-qm','A graph fixture'],check=True)
     output=root/'pipeline'
-    command=[sys.executable,str(PLATFORM/'android_sdk/verification/serve_host_pipeline.py'),'--output',str(output),'--repository',str(source),
+    command=[sys.executable,str(SDK_ROOT / 'verification/serve_host_pipeline.py'),'--output',str(output),'--repository',str(source),
         '--target-ref',base,'--variant','primaryDebug','--application-id','coverage.fixture.p2','--version-name','1','--version-code','1',
         '--jdk',str(args.java.parent.parent),'--gradle',str(args.gradle),'--apksigner',str(args.apksigner),'--serve-seconds','3600']
     with (root/'server.log').open('wb') as log:

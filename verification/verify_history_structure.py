@@ -8,8 +8,9 @@ import subprocess
 import uuid
 import sys
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM/'server'),str(PLATFORM/'android_sdk/p0')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'p0')]
 from verify_history import SOURCE, marker
 SOURCE = SOURCE.replace('        return kept + edited;', '        int independent = 40; // independent\n        return kept + edited;')
 from ioscoverage.analysis.android.lines import normalize
@@ -20,8 +21,8 @@ from ioscoverage.analysis.android.structure import methods
 
 def compile_versions(args,variants,source_name='History.java',compiler=None):
     """Compile, independently execute and completion-protect each real fixture Build."""
-    helper = PLATFORM/'android_sdk/helper/build/install/android-coverage-helper/lib/*'
-    offline = PLATFORM/'android_sdk/p0/fixture/helper/build/install/helper/lib/*'
+    helper = SDK_ROOT / 'helper/build/install/android-coverage-helper/lib/*'
+    offline = SDK_ROOT / 'p0/fixture/helper/build/install/helper/lib/*'
     builds = {}
     def run(*command):
         return subprocess.run(command,check=True,capture_output=True,text=True,timeout=120)
@@ -65,7 +66,7 @@ def compile_versions(args,variants,source_name='History.java',compiler=None):
         publish_snapshots(staging,bundle)
         inputs=dict(build_id=build_id,git_sha=git_sha,source_sha256={f:hashlib.sha256(t.encode()).hexdigest() for f,t in source_files.items()},
             classes={c['name']:c['sha256'] for c in inventory},execution=file_identity(root/'execution.exec'),
-            engine=file_identity(PLATFORM/'android_sdk/helper/build/install/android-coverage-helper/engine.json'))
+            engine=file_identity(SDK_ROOT / 'helper/build/install/android-coverage-helper/engine.json'))
         sha=identity(inputs)
         write(staging/'inputs.json',inputs)
         publish(staging,root/'completed','cycle_input_set_sha256',sha)
@@ -93,8 +94,8 @@ def kotlin_compiler():
 def verify(args):
     """Compile and execute each version independently; never merge cross-Build exec."""
     args.output.mkdir()
-    helper = PLATFORM/'android_sdk/helper/build/install/android-coverage-helper/lib/*'
-    offline = PLATFORM/'android_sdk/p0/fixture/helper/build/install/helper/lib/*'
+    helper = SDK_ROOT / 'helper/build/install/android-coverage-helper/lib/*'
+    offline = SDK_ROOT / 'p0/fixture/helper/build/install/helper/lib/*'
     template = SOURCE
     source_name = 'History.java'
     compiler = None
@@ -136,6 +137,6 @@ def verify(args):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--kotlin',action='store_true')
-    p.add_argument('--java',type=Path,required=True)
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--java',type=repository_path,required=True)
+    p.add_argument('--output',type=repository_path,required=True)
     verify(p.parse_args())

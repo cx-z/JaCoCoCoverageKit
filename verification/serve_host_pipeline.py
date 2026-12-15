@@ -17,8 +17,9 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM / 'server'),str(PLATFORM / 'android_sdk/build_tool')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from coverage_android.__main__ import prepare,build,finalize,register
 from coverage_android.identity import git,durable_json
 from ioscoverage.projects import ProjectRegistry
@@ -30,6 +31,7 @@ from http_faults import install as install_faults
 
 
 def run(args):
+    """Run an isolated host pipeline using explicitly resolved companion checkouts."""
     if not args.resume:
         args.output.mkdir(mode=0o700,parents=True,exist_ok=False)
     repository = args.repository.resolve()
@@ -42,7 +44,7 @@ def run(args):
     paths = RuntimePaths.from_root(args.output / 'runtime')
     paths.prepare_directories()
     durable_json(paths.projects_file,registry.to_document())
-    durable_json(paths.root / 'config/android_analysis.json',dict(java=str(args.jdk.resolve() / 'bin/java'),helper_home=str(PLATFORM / 'android_sdk/helper/build/install/android-coverage-helper')))
+    durable_json(paths.root / 'config/android_analysis.json',dict(java=str(args.jdk.resolve() / 'bin/java'),helper_home=str(SDK_ROOT / 'helper/build/install/android-coverage-helper')))
     logger = logging.getLogger('host-fixture')
     logger.addHandler(logging.NullHandler())
     logger.propagate = False
@@ -82,10 +84,10 @@ def run(args):
                 print('Preparing fixed host source identity',flush=True)
                 prepare(argparse.Namespace(work=work,config=config))
                 print('Building selected host variant',flush=True)
-                build(argparse.Namespace(work=work,gradle=args.gradle,java=args.jdk / 'bin/java',helper=PLATFORM / 'android_sdk/helper/build/install/android-coverage-helper'))
+                build(argparse.Namespace(work=work,gradle=args.gradle,java=args.jdk / 'bin/java',helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
             elif not (work / 'manifest.json').exists():
                 print('Resuming validation of frozen compiler/APK outputs',flush=True)
-                finalize(argparse.Namespace(work=work,java=args.jdk / 'bin/java',helper=PLATFORM / 'android_sdk/helper/build/install/android-coverage-helper'))
+                finalize(argparse.Namespace(work=work,java=args.jdk / 'bin/java',helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
             destination = args.output / 'distribution'
             if not args.serve_only:
                 print('Registering and GET/APK-verifying exact artifacts',flush=True)
@@ -103,26 +105,26 @@ def run(args):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--repository',type=Path,required=True)
+    p.add_argument('--output',type=repository_path,required=True)
+    p.add_argument('--repository',type=repository_path,required=True)
     p.add_argument('--target-ref',required=True)
     p.add_argument('--variant',required=True)
     p.add_argument('--application-id',required=True)
     p.add_argument('--version-name',required=True)
     p.add_argument('--version-code',type=int,required=True)
-    p.add_argument('--gradle',type=Path,required=True)
-    p.add_argument('--jdk',type=Path,required=True)
-    p.add_argument('--apksigner',type=Path,required=True)
+    p.add_argument('--gradle',type=repository_path,required=True)
+    p.add_argument('--jdk',type=repository_path,required=True)
+    p.add_argument('--apksigner',type=repository_path,required=True)
     p.add_argument('--serve-seconds',type=int,default=1800)
     p.add_argument('--resume',action='store_true',help='Resume only a stopped disposable test service and frozen outputs')
     p.add_argument('--serve-only',action='store_true',help='With --resume, serve previously registered immutable inputs without rebuilding/rebinding')
     p.add_argument('--gitlab-host',default='git.example.test')
     p.add_argument('--gitlab-project',default='fixture/android')
     p.add_argument('--mr-iid',type=int,help='Bind a real read-only MR in this disposable runtime')
-    p.add_argument('--gitlab-token-file',type=Path,help='Existing owner-only read-only credential; never logged')
+    p.add_argument('--gitlab-token-file',type=repository_path,help='Existing owner-only read-only credential; never logged')
     args = p.parse_args()
     if args.serve_only and not args.resume:
         p.error('--serve-only requires --resume')
     args.output = args.output.resolve()
-    os.chdir(PLATFORM / 'server')
+    os.chdir(SERVER_ROOT)
     run(args)

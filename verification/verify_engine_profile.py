@@ -8,8 +8,9 @@ import subprocess
 import sys
 import zipfile
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM/'server'),str(PLATFORM/'android_sdk/build_tool')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from ioscoverage.analysis.android.toolchain import verify_helper
 from ioscoverage.storage.android_dex import defined_classes
 from coverage_android.identity import durable_json
@@ -59,7 +60,7 @@ def verify(args):
     classes = output/'classes'
     run('compile',[args.java.parent/'javac','-g','--release','8','-d',classes,source])
     run('compile-probe',[args.java.parent/'javac','-cp',derived_cp,'-d',output/'probe',
-        PLATFORM/'android_sdk/verification/java/EngineProfileProbe.java'])
+        SDK_ROOT / 'verification/java/EngineProfileProbe.java'])
     def probe(cp,*arguments):
         return [args.java,'-Xmx512m','-XX:ActiveProcessorCount=2','-cp',str(output/'probe')+os.pathsep+cp,'EngineProfileProbe',*arguments]
     failed = run('default-limit',probe(upstream_cp,'instrument',classes),False)
@@ -91,6 +92,6 @@ def verify(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('java','helper','agent','d8','android-jar','output'):
-        parser.add_argument('--'+name,type=Path,required=True)
-    parser.add_argument('--compare-classes',type=Path)
+        parser.add_argument('--'+name,type=repository_path,required=True)
+    parser.add_argument('--compare-classes',type=repository_path)
     verify(parser.parse_args())

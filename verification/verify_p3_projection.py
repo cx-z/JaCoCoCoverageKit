@@ -14,8 +14,8 @@ import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 import uuid
-from create_runtime_fixture import PLATFORM
-sys.path.insert(0,str(PLATFORM/'server'))
+from create_runtime_fixture import SDK_ROOT, SERVER_ROOT
+sys.path.insert(0,str(SERVER_ROOT))
 from ioscoverage.projects import ProjectRegistry
 from ioscoverage.runtime import RuntimePaths
 from ioscoverage.server.mr_coverage_resolver import MergeRequestCoverageResolver,extension_transport

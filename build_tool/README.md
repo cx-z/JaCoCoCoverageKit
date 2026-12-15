@@ -31,7 +31,7 @@ Select the complete variant name: standard `debug` and flavored names such as
 
 ```json
 {
-  "repository": "/absolute/clean/git/root",
+  "repository": "../ExampleApp",
   "server_url": "http://coverage-host:port",
   "cycle_id": "canonical-uuid",
   "target_ref": "registered-target-ref",
@@ -104,3 +104,14 @@ SHA and record it in build-chain plugin proof. Replacing an engine requires a
 new context/Build, never rebinding an old APK. No module exclusion or selective
 instrumentation fallback hides a resource-limit failure. Consumer acceptance
 results and remaining limits are recorded in the task development status.
+
+## Filesystem paths
+
+`coverage_android` resolves relative CLI filesystem arguments and the prepare
+configuration's `repository` against this SDK Git repository root, regardless of
+cwd or the config file's location. Absolute operator paths remain supported.
+`coverage_android.paths` owns `SDK_ROOT`, `COVERAGE_SERVER_ROOT` (default
+`../server`) and `COVERAGE_EXTENSION_ROOT`. Verification scripts and the server-kit
+packager use the same owner. Server-side relative configuration uses the server
+repository instead. Build contexts still freeze the actual resolved source and
+artifact identity; a checkout move during a prepared Build requires a new context.

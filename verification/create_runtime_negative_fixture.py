@@ -8,15 +8,18 @@ Only the specified new temporary project is written, never the host checkout.
 import argparse
 import json
 from pathlib import Path
+import sys
 import uuid
 
-PLATFORM = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
 
 
 def create(output):
+    """Create a negative-control fixture using this checkout's runtime artifact."""
     output.mkdir(mode=0o700,parents=True,exist_ok=False)
     (output/'settings.gradle').write_text("pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositories { google(); mavenCentral() } }\nrootProject.name='sdk-unavailable-controls'\n")
-    aar = PLATFORM/'android_sdk/runtime/build/outputs/aar/coverage-runtime-debug.aar'
+    aar = SDK_ROOT / 'runtime/build/outputs/aar/coverage-runtime-debug.aar'
     (output/'build.gradle').write_text("""plugins { id 'com.android.application' version '8.10.1' }
 android {
  namespace 'coverage.fixture.unavailable'; compileSdk 35
@@ -71,5 +74,5 @@ public final class MainActivity extends android.app.Activity {
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=repository_path,required=True)
     create(p.parse_args().output.resolve())

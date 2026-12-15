@@ -9,8 +9,9 @@ from pathlib import Path
 import sys
 import time
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(PLATFORM / "server"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path.insert(0,str(SERVER_ROOT))
 from ioscoverage.projects import ProjectRegistry
 from ioscoverage.runtime import RuntimePaths
 from ioscoverage.lifecycle.runtime_lock import RuntimeProcessLock
@@ -21,9 +22,10 @@ from ioscoverage.storage.reports import CoverageReportStore
 
 
 def verify(args):
+    """Verify isolated formal analysis using the configured server source checkout."""
     args.work = args.work.resolve()
     args.runtime = args.runtime.resolve()
-    os.chdir(PLATFORM / "server")
+    os.chdir(SERVER_ROOT)
     context = json.loads((args.work / "context.json").read_bytes())
     metadata = context["metadata"]
     paths = RuntimePaths.from_root(args.runtime)
@@ -96,7 +98,7 @@ def verify(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--work",type=Path,required=True)
-    parser.add_argument("--runtime",type=Path,required=True,help="Disposable offline runtime copy only")
+    parser.add_argument("--work",type=repository_path,required=True)
+    parser.add_argument("--runtime",type=repository_path,required=True,help="Disposable offline runtime copy only")
     parser.add_argument("--failure-controls",action="store_true",help="Mutate only the disposable copy to exercise failure/recovery")
     verify(parser.parse_args())

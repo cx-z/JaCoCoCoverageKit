@@ -18,8 +18,9 @@ import time
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM / "server"), str(PLATFORM / "android_sdk/build_tool")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT), str(SDK_ROOT / 'build_tool')]
 from coverage_android.transport import PackagingClient
 from coverage_android.identity import durable_json
 from ioscoverage.projects import ProjectRegistry
@@ -96,11 +97,11 @@ def verify(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--work",type=Path,required=True)
-    parser.add_argument("--output",type=Path,required=True)
-    parser.add_argument("--adb",type=Path,required=True)
+    parser.add_argument("--work",type=repository_path,required=True)
+    parser.add_argument("--output",type=repository_path,required=True)
+    parser.add_argument("--adb",type=repository_path,required=True)
     args = parser.parse_args()
     args.work = args.work.resolve()
     args.output = args.output.resolve()
-    os.chdir(PLATFORM / "server")
+    os.chdir(SERVER_ROOT)
     verify(args)

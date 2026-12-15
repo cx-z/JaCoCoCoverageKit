@@ -6,8 +6,9 @@ from pathlib import Path
 import sys
 import time
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM/'server'),str(PLATFORM/'android_sdk/build_tool')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from device_queue_matrix import Device
 from coverage_android.identity import durable_json
 from ioscoverage.runtime import RuntimePaths
@@ -71,6 +72,6 @@ def verify(args):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--adb',type=Path,required=True)
-    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--adb',type=repository_path,required=True)
+    p.add_argument('--output',type=repository_path,required=True)
     verify(p.parse_args())

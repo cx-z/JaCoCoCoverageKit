@@ -9,8 +9,9 @@ import sys
 import threading
 from urllib.parse import urlsplit
 
-PLATFORM = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(PLATFORM/'server'),str(PLATFORM/'android_sdk/build_tool')]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
+from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from device_queue_matrix import Device
 from coverage_android.identity import durable_json
 from coverage_android.transport import PackagingClient
@@ -21,7 +22,8 @@ from ioscoverage.server.bootstrap import create_server
 
 
 def verify(args):
-    os.chdir(PLATFORM/'server')
+    """Verify pending-device receipts against the configured server checkout."""
+    os.chdir(SERVER_ROOT)
     context = json.loads((args.work/'context.json').read_bytes())
     manifest = json.loads((args.work/'manifest.json').read_bytes())
     metadata = context['metadata']
@@ -73,8 +75,8 @@ def verify(args):
 
 if __name__ == '__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--work',type=Path,required=True)
-    p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--device-context',type=Path,required=True)
-    p.add_argument('--adb',type=Path,required=True)
+    p.add_argument('--work',type=repository_path,required=True)
+    p.add_argument('--output',type=repository_path,required=True)
+    p.add_argument('--device-context',type=repository_path,required=True)
+    p.add_argument('--adb',type=repository_path,required=True)
     verify(p.parse_args())

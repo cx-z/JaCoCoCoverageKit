@@ -11,8 +11,9 @@ import uuid
 
 from .identity import durable_json, durable_copy, encoded, digest, freeze_repository, git, verify_repository
 from .transport import PackagingClient
+from .paths import SDK_ROOT, repository_path
 
-SDK = Path(__file__).resolve().parents[2]
+SDK = SDK_ROOT
 
 
 def client(endpoint):
@@ -40,7 +41,7 @@ def prepare(args):
     run_token = os.environ.get("COVERAGE_RUN_UPLOAD_TOKEN")
     if not run_token or run_token == os.environ.get("COVERAGE_PACKAGING_TOKEN"):
         raise ValueError("a distinct restricted Run credential is required")
-    repository = freeze_repository(config["repository"])
+    repository = freeze_repository(str(repository_path(config["repository"])))
     if args.work.resolve().is_relative_to(Path(repository["root"])):
         raise ValueError("prepared context must be outside the source checkout")
     transport = client(config["server_url"])
@@ -178,21 +179,22 @@ def register(args):
 
 
 def main():
+    """Parse repository-relative operator paths and run the selected packaging gate."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--work", type=repository_path, required=True)
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("prepare")
-    p.add_argument("--config", type=Path, required=True)
+    p.add_argument("--config", type=repository_path, required=True)
     b = commands.add_parser("build")
-    b.add_argument("--gradle", type=Path, required=True)
-    b.add_argument("--java", type=Path, required=True)
-    b.add_argument("--helper", type=Path, required=True)
+    b.add_argument("--gradle", type=repository_path, required=True)
+    b.add_argument("--java", type=repository_path, required=True)
+    b.add_argument("--helper", type=repository_path, required=True)
     f = commands.add_parser("finalize")
-    f.add_argument("--java",type=Path,required=True)
-    f.add_argument("--helper",type=Path,required=True)
+    f.add_argument("--java",type=repository_path,required=True)
+    f.add_argument("--helper",type=repository_path,required=True)
     r = commands.add_parser("register")
-    r.add_argument("--apksigner", type=Path, required=True)
-    r.add_argument("--distribution", type=Path, required=True)
+    r.add_argument("--apksigner", type=repository_path, required=True)
+    r.add_argument("--distribution", type=repository_path, required=True)
     args = parser.parse_args()
     args.work = args.work.resolve()
     try:

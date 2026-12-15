@@ -82,9 +82,9 @@ SDK and Gradle caches are not package inputs.
 
 Keep `server/` and `android_sdk/helper/` in this relative layout: installation
 verification deliberately checks source materials. Generated
-`smoke-runtime/config/android_analysis.json` uses absolute extraction paths.
-After moving a kit, prepare operator-owned runtime configuration with new absolute
-`java` and `helper_home` paths and repeat verification. A registered fixed Git
+`smoke-runtime/config/android_analysis.json` uses `../jdk/bin/java` and `../helper`,
+relative to the packaged `server/` root. A moved kit keeps these paths unchanged;
+repeat installation verification after moving it. A registered fixed Git
 repository remains required; iOS retains its normal Python/Xcode environment.
 The packager does not deploy services or change global Java/Xcode selections.
 Resource/deployment acceptance and remaining limits belong in platform tasks.
