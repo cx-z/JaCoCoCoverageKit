@@ -1,5 +1,7 @@
 # Android runtime AAR
 
+SDK version: **0.1.0**.
+
 This independent Android library is not the P0 synchronous snapshot exporter.
 It builds using the validated AGP 8.10.1, JDK 21 and SDK 35. It is built locally as an independent AAR; remote publication/deployment is separate.
 

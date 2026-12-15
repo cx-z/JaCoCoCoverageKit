@@ -1,4 +1,5 @@
 plugins { id 'com.android.library' version '8.10.1' }
+version = '0.1.0'
 android {
     namespace 'platform.coverage.runtime'
     compileSdk 35

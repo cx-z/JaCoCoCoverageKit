@@ -1,5 +1,8 @@
 # Android coverage development
 
+SDK version: **0.1.0**. The runtime AAR uses this Gradle project version;
+JaCoCo and other analysis dependencies retain their own versions.
+
 Source repository: [AndroidCodeCoverageKit](https://github.com/cx-z/AndroidCodeCoverageKit).
 Build tools and verification scripts share the server's Python analysis and
 artifact validation modules. Paths are anchored to this SDK checkout. The default
