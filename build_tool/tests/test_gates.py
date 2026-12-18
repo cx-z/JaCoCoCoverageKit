@@ -96,9 +96,11 @@ class PackagingGatesTests(unittest.TestCase):
                 prepare(args)
             self.assertFalse(args.work.exists())
             transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2))),
-                dict(cycle=dict(head_sha=self.git("rev-parse","HEAD").decode().strip(),status="active"))]
+                dict(cycle=dict(head_sha=self.git("rev-parse","HEAD").decode().strip(),status="active",round_confirmation="frozen-new-round"))]
             prepare(args)
             self.assertNotIn(b"packaging", (args.work / "context.json").read_bytes())
+            self.assertEqual(json.loads((args.work/"context.json").read_bytes())["round_confirmation"],"frozen-new-round")
+            self.assertNotIn("round_confirmation",json.loads((args.work/"metadata.json").read_bytes()))
             with self.assertRaises(FileExistsError):
                 args.work.mkdir(exist_ok=False)
 

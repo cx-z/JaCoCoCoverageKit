@@ -50,7 +50,7 @@ def prepare(args):
     if capability.get("registration") is not True or capability.get("build_schema") != 2:
         raise ValueError("Android registration unavailable")
     cycle = transport.request("GET", "/api/v1/cycles/" + config["cycle_id"])["cycle"]
-    if cycle["head_sha"] != repository["commit"] or cycle["status"] != "active":
+    if cycle["head_sha"] != repository["commit"] or cycle["status"] != "active" or cycle.get("lifecycle", "active") != "active":
         raise ValueError("Cycle head differs from clean checkout or Cycle is inactive")
     target_ref = config["target_ref"]
     if not isinstance(target_ref, str) or target_ref.startswith("-"):
@@ -65,7 +65,7 @@ def prepare(args):
     args.work.mkdir(mode=0o700, parents=True, exist_ok=False)
     durable_json(args.work / "metadata.json", metadata)
     durable_json(args.work / "context.json", dict(schema_version=1, repository=repository,
-        metadata=metadata, app_project=config["app_project"], toolchain=config["toolchain"],
+        metadata=metadata, round_confirmation=cycle.get("round_confirmation"), app_project=config["app_project"], toolchain=config["toolchain"],
         engine_profile=json.loads((SDK / 'helper/engine-profile.json').read_bytes()),
         runtime_aar_sha256=digest((SDK / "runtime/build/outputs/aar/coverage-runtime-debug.aar").read_bytes()),
         plugin_sha256=digest((SDK / "gradle/coverage.init.gradle").read_bytes())))
@@ -140,7 +140,7 @@ def register(args):
         if path.is_symlink() or path.stat().st_size != descriptor["size"] or digest(path.read_bytes()) != descriptor["sha256"]:
             raise ValueError("built artifact changed before registration")
     transport = client(context["metadata"]["server_url"])
-    receipt = transport.register(manifest, artifacts)
+    receipt = transport.register(manifest, artifacts, **({"round_confirmation":context["round_confirmation"]} if context.get("round_confirmation") is not None else {}))
     if any(receipt.get(k) != manifest[k] for k in ("build_id", "cycle_id")) or receipt.get("artifact_state") != "ready":
         raise ValueError("registration receipt identity mismatch")
     persisted = transport.request("GET", "/api/v1/builds/" + manifest["build_id"])["build"]

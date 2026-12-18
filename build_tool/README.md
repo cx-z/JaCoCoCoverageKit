@@ -115,3 +115,15 @@ cwd or the config file's location. Absolute operator paths remain supported.
 packager use the same owner. Server-side relative configuration uses the server
 repository instead. Build contexts still freeze the actual resolved source and
 artifact identity; a checkout move during a prepared Build requires a new context.
+
+## Ended MR rounds
+
+Prepare freezes the Cycle's optional `round_confirmation` in the private context;
+register sends it as a separate multipart field, outside the immutable manifest
+and APK metadata. A reopened MR requires a fresh prepare/build/register and a new
+Build. Missing/stale confirmation or an ended round returns HTTP 409 with a
+specific packaging error; never rebind an old package to a newer round. Original
+Run receipts and APK verification keep their existing identities. Archived MR
+viewing survives retirement of the original Build inputs, but full formal Build
+reports and analysis of old Builds are no longer available. See the server's
+[final archive contract](../../server/docs/mr_final_archive.md).

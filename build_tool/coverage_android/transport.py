@@ -32,6 +32,13 @@ class PackagingClient:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
             raw = response.read(16 * 1024 * 1024 + 1)
+            if response.status == 409:
+                try:
+                    code=json.loads(raw).get('error')
+                except (ValueError,AttributeError):
+                    code=None
+                if code in ('cycle_round_ended','round_confirmation_required','round_build_required'):
+                    raise ValueError('Testing round ended or changed; prepare and register a new Build for the current round ('+code+')')
             if len(raw) > 16 * 1024 * 1024 or response.status not in (200, 201):
                 raise ValueError("packaging HTTP request failed (status %d)" % response.status)
             value = json.loads(raw)
@@ -41,7 +48,7 @@ class PackagingClient:
         finally:
             connection.close()
 
-    def register(self, manifest, artifacts):
+    def register(self, manifest, artifacts, round_confirmation=None):
         """Spool multipart privately; do not load a large APK into process memory."""
         boundary = "coverage-" + uuid.uuid4().hex
         with tempfile.TemporaryFile() as body:
@@ -59,6 +66,8 @@ class PackagingClient:
                             body.write(chunk)
                 body.write(b'\r\n')
             field("manifest", encoded(manifest))
+            if round_confirmation is not None:
+                field("round_confirmation", round_confirmation.encode())
             for role, path in artifacts.items():
                 field(role, path, manifest["artifacts"][role]["filename"])
             body.write(('--' + boundary + '--\r\n').encode())
