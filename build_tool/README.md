@@ -127,3 +127,20 @@ Run receipts and APK verification keep their existing identities. Archived MR
 viewing survives retirement of the original Build inputs, but full formal Build
 reports and analysis of old Builds are no longer available. See the server's
 [final archive contract](../../server/docs/mr_final_archive.md).
+
+## Frozen Run aggregation contract
+
+Prepare queries capabilities using only the packaging credential and records
+`android-run-aggregation/1` in both context and metadata only on an exact match.
+Absent/unknown capability and old contexts keep the raw path. Build, the opt-in
+Gradle asset generator, finalize and register verify the frozen field and unchanged
+metadata.json; APK byte/asset equality remains mandatory. A server change or console
+URL override cannot upgrade an existing package's identity or capabilities.
+Deploy compatible server support before building/distributing a fresh package;
+never recompile, patch assets or replace bytes under a registered Build. The
+runtime requires an accepted SDK-owned resource policy in addition to the frozen
+contract. The current candidate keeps that gate closed pending renewed device
+validation of its internal memory guard and uses original gzip. Capability metadata never supplies or
+expands the SDK budget, and future policy changes require their own acceptance. Ordinary Debug/Release injection boundaries
+are unchanged. Registration still retains real APK/bundle inputs and no source
+Run declaration authorizes server deletion.

@@ -82,7 +82,7 @@ public class RT {
  public static IAgent getAgent(){return new Agent();}
  public static class Agent implements IAgent {
   public String getVersion(){return version;}
-  public byte[] getExecutionData(boolean reset){if(reset)throw new AssertionError("reset probes");return new byte[]{1,(byte)0xc0,(byte)0xc0,0x10,7,0};}
+  public byte[] getExecutionData(boolean reset){if(reset)throw new AssertionError("reset probes");return new byte[]{1,(byte)0xc0,(byte)0xc0,0x10,7,0x10,0,1,115,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,2};}
  }
 }''',
 }
@@ -92,7 +92,7 @@ class RuntimeConsoleTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='coverage-runtime-jvm-')
-        cls.root = Path(cls.temp.name)
+        cls.root = Path(cls.temp.name).resolve()
         java_home = Path(os.environ['JAVA_HOME']) if os.environ.get('JAVA_HOME') else None
         cls.java = str(java_home / 'bin/java') if java_home else shutil.which('java')
         javac = str(java_home / 'bin/javac') if java_home else shutil.which('javac')
@@ -109,9 +109,11 @@ class RuntimeConsoleTest(unittest.TestCase):
             path.write_text(content)
             sources.append(str(path))
         for name in ['CoverageRuntime', 'CoverageConsoleState', 'CoverageServerConfiguration',
-                     'CoverageProbeClient', 'DurableQueue', 'QueueFiles', 'RunUploader']:
+                     'CoverageProbeClient', 'DurableQueue', 'QueueFiles', 'QueueRetirement', 'RunUploader',
+                     'UploadFailure', 'QueueCapacityException', 'OriginalDataFailure', 'RunMetadata', 'PreparedRequest', 'MergeBudget', 'ProcessMemory', 'UploadGroup', 'BatchPreparation', 'ExecMergeEngine', 'ExecFraming']:
             sources.append(str(sdk / 'runtime/src/main/java/platform/coverage/runtime' / (name + '.java')))
-        sources.append(str(Path(__file__).parent / 'runtime_jvm/RuntimeConsoleHarness.java'))
+        sources.extend(str(p) for p in (sdk / "runtime/src/main/java/platform/coverage/runtime/internal").rglob("*.java"))
+        sources.extend(str(p) for p in (Path(__file__).parent / "runtime_jvm").glob("*.java"))
         cls.classes = cls.root / 'classes'
         subprocess.run([javac, '-cp', cls.jar, '-d', str(cls.classes), *sources], check=True, capture_output=True)
         agent_sources = []
@@ -148,6 +150,48 @@ class RuntimeConsoleTest(unittest.TestCase):
 
     def test_lifecycle_snapshots_increment_owner_counts(self):
         self.run_case('snapshots', agent=True)
+
+    def test_invalid_metadata_does_not_take_queue_ownership(self):
+        self.run_case('invalid')
+
+    def test_inflight_capture_and_second_upload(self):
+        self.run_case('inflight', agent=True)
+
+    def test_full_queue_still_uploads_existing_pending(self):
+        self.run_case('full', agent=True)
+
+    def test_authentication_stops_batch_and_retries_originals_after_correction(self):
+        self.run_case('auth')
+
+    def test_permanent_rejection_survives_recovery(self):
+        self.run_case('permanent')
+
+    def test_invalid_echo_is_permanent_without_confirmation(self):
+        self.run_case('echo')
+
+    def test_retryable_server_failure_and_later_recovery(self):
+        self.run_case('retry')
+
+    def test_receipt_commit_failure_does_not_report_delivery(self):
+        self.run_case('commit')
+
+    def test_local_state_commit_failure_stops_before_network(self):
+        self.run_case('state')
+
+    def test_cleanup_failure_keeps_delivery_and_retries_without_network(self):
+        self.run_case('cleanup')
+
+    def test_gated_aggregate_pipeline_and_source_retirement(self):
+        self.run_case('aggregate')
+
+    def test_unknown_and_oversized_receipts_do_not_block_upload(self):
+        self.run_case('unknown-receipts')
+
+    def test_gated_aggregate_rejection_skips_group_and_raw_recovery(self):
+        self.run_case('aggregate-reject')
+
+    def test_invalid_original_is_retained_and_never_raw_uploaded(self):
+        self.run_case('invalid-original')
 
 
 if __name__ == '__main__':

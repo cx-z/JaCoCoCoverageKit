@@ -11,7 +11,7 @@ from unittest.mock import patch
 import uuid
 
 from coverage_android.identity import freeze_repository, verify_repository, durable_json, durable_copy
-from coverage_android.__main__ import prepare, register
+from coverage_android.__main__ import prepare, register, verify_frozen_contract
 from coverage_android.transport import PackagingClient
 
 
@@ -141,6 +141,63 @@ class PackagingGatesTests(unittest.TestCase):
                     factory.assert_not_called()
                     self.assertFalse(args.work.exists())
 
+    def test_aggregation_capability_is_frozen_and_cannot_be_upgraded(self):
+        """V17: old/no/unknown capabilities stay raw; prepare context and asset must agree."""
+        sdk = self.root / 'sdk'
+        for relative, raw in [('helper/engine-profile.json', b'{}'),
+                ('runtime/build/outputs/aar/coverage-runtime-debug.aar', b'fixture-runtime'),
+                ('gradle/coverage.init.gradle', b'fixture-plugin')]:
+            path = sdk / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        config = dict(repository=str(self.repo), server_url='http://localhost:1', cycle_id=str(uuid.uuid4()),
+            target_ref='HEAD', app_project=':app', variant='debug', application_id='coverage.fixture',
+            version_name='1', version_code=1, toolchain=dict(agp='8.10.1', gradle='8.13', kotlin='1.8.10', jdk='21'))
+        config_path = self.root / 'config.json'
+        config_path.write_text(json.dumps(config))
+        for index, contract in enumerate((None, 'unknown', 'android-run-aggregation/1')):
+            with patch('coverage_android.__main__.SDK', sdk), patch.dict(os.environ,
+                    COVERAGE_PACKAGING_TOKEN='packaging', COVERAGE_RUN_UPLOAD_TOKEN='run'), patch('coverage_android.__main__.client') as factory:
+                capability = dict(registration=True, build_schema=2)
+                if contract is not None: capability['run_aggregation_contract'] = contract
+                factory.return_value.request.side_effect = [dict(platforms=dict(android=capability)),
+                    dict(cycle=dict(head_sha=self.git('rev-parse', 'HEAD').decode().strip(), status='active'))]
+                args = argparse.Namespace(config=config_path, work=self.root / ('contract-' + str(index)))
+                prepare(args)
+                context = json.loads((args.work / 'context.json').read_bytes())
+                expected = contract if contract == 'android-run-aggregation/1' else None
+                self.assertEqual(context['metadata'].get('run_aggregation_contract'), expected)
+                self.assertEqual(context['run_aggregation_contract'], expected)
+                verify_frozen_contract(context, args.work)
+                context['run_aggregation_contract'] = 'tampered'
+                with self.assertRaises(ValueError): verify_frozen_contract(context, args.work)
+        old = dict(metadata=dict(server_url='http://localhost:1'))
+        work = self.root / 'old'; work.mkdir(); durable_json(work / 'metadata.json', old['metadata'])
+        verify_frozen_contract(old, work)
+        old['metadata']['run_aggregation_contract'] = 'android-run-aggregation/1'
+        with self.assertRaises(ValueError): verify_frozen_contract(old, work)
+
+    def test_frozen_apk_contract_is_not_a_build_manifest_field(self):
+        """A06: production producer output must satisfy the server's unchanged Build grammar."""
+        from coverage_android.bundle import registration_identity
+        from ioscoverage.storage.android_contract import validate_manifest
+        from ioscoverage.storage.validation import ValidationMixin
+        metadata = dict(schema_version=2, platform='android', coverage_engine='jacoco',
+            build_id=str(uuid.uuid4()), cycle_id=str(uuid.uuid4()), git_sha='a'*40,
+            target_sha_at_build='b'*40, merge_base_sha='c'*40, application_id='coverage.fixture',
+            variant='debug', version_name='1', version_code=1, jacoco_version='0.8.16', process_scope='main',
+            server_url='http://localhost:1', run_upload_token='fixture-run',
+            run_aggregation_contract='android-run-aggregation/1')
+        original = json.loads(json.dumps(metadata))
+        manifest = registration_identity(metadata)
+        manifest.update(scope_policy='all-packaged-v1',
+            toolchain=dict(agp='8.10.1',gradle='8.13',kotlin='1.8.10',jdk='21'),
+            artifacts={role:dict(filename=filename,size=1,sha256='0'*64) for role,filename in
+                [('apk','app.apk'),('analysis_bundle','analysis_bundle.zip')]})
+        self.assertEqual(validate_manifest(ValidationMixin(),manifest),manifest)
+        self.assertEqual(metadata,original)
+        self.assertEqual(metadata['run_aggregation_contract'],'android-run-aggregation/1')
+
     def test_gradle_debug_guard_uses_public_build_type_without_name_suffix_gate(self):
         """Check the exported init script's selection contract without invoking Gradle."""
         plugin = Path(__file__).resolve().parents[2]/'gradle/coverage.init.gradle'
@@ -154,6 +211,7 @@ class PackagingGatesTests(unittest.TestCase):
         work.mkdir()
         context = dict(repository=freeze_repository(self.repo), metadata=dict(server_url="http://localhost:1"))
         durable_json(work / "context.json", context)
+        durable_json(work / "metadata.json", context["metadata"])
         durable_json(work / "manifest.json", dict(build_id=str(uuid.uuid4()),cycle_id=str(uuid.uuid4()),artifacts={}))
         args = argparse.Namespace(work=work, distribution=self.root / "distribution", apksigner=Path("/missing"))
         with patch("coverage_android.__main__.client") as factory:

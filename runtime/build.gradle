@@ -1,5 +1,5 @@
 plugins { id 'com.android.library' version '8.10.1' }
-version = '0.1.0'
+version = '0.1.1'
 android {
     namespace 'platform.coverage.runtime'
     compileSdk 35
@@ -11,3 +11,30 @@ dependencies {
     testImplementation 'org.json:json:20240303'
     testImplementation 'com.squareup.okhttp3:mockwebserver:3.12.8'
 }
+
+// This Java-only upstream slice must never acquire report/ASM dependencies or shadow the host agent.
+tasks.register('verifyExecVendor') {
+    inputs.file('vendor/jacoco-exec.json')
+    inputs.files(fileTree('src/main/java/platform/coverage/runtime/internal/jacoco'))
+    doLast {
+        def manifest = new groovy.json.JsonSlurper().parse(file('vendor/jacoco-exec.json'))
+        def expected = [] as Set
+        manifest.files.each { original, identity ->
+            def relative = 'src/main/java/' + original.replace('org/jacoco/core', 'platform/coverage/runtime/internal/jacoco')
+            expected.add(file(relative).canonicalPath)
+            def actual = java.security.MessageDigest.getInstance('SHA-256').digest(file(relative).bytes).encodeHex().toString()
+            if (actual != identity.vendored_sha256) throw new GradleException('Vendored exec source identity differs: ' + original)
+        }
+        def actual = fileTree('src/main/java/platform/coverage/runtime/internal/jacoco').files.collect { it.canonicalPath } as Set
+        if (actual != expected) throw new GradleException('Vendored exec dependency closure differs')
+    }
+}
+tasks.register('copyExecNotices', Sync) {
+    from('vendor') {
+        include 'LICENSE-EPL-2.0.txt', 'about.html', 'jacoco-exec.json'
+        rename 'about.html', 'upstream-about.txt'
+    }
+    into layout.buildDirectory.dir('generated/exec-notices/META-INF/coverage-jacoco')
+}
+android.sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/exec-notices'))
+tasks.named('preBuild').configure { dependsOn 'verifyExecVendor', 'copyExecNotices' }

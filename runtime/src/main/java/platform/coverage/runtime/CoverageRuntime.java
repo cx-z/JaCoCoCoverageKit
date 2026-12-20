@@ -25,6 +25,7 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
     private static CoverageRuntime instance;
     private final ScheduledExecutorService owner = Executors.newSingleThreadScheduledExecutor();
     private final java.util.concurrent.ExecutorService network = Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService preparation = Executors.newSingleThreadExecutor();
     private final Application application;
     private final String launch = UUID.randomUUID().toString();
     private volatile String status = "initializing";
@@ -35,12 +36,24 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
     private Object agent;
     private Method capture;
     private int foregroundActivities;
-    private List<File> uploadBatch;
+    private List<UploadGroup> uploadBatch;
+    private MergeBudget batchBudget;
+    private MergeBudget mergeBudget=MergeBudget.production();
+    private boolean mergeEnabled;
+    private int deliveredSources;
+    private int fallbackGroups;
+    private long requestBytes;
+    private String lastFallback="";
+    private String lastFailureCode="";
+    private String preparationStatus="";
+    private String cleanupStatus="";
+    private long batchIdentity;
     private int uploadIndex;
     private int uploaded;
     private int uploadFailures;
     private boolean snapshotSaved;
     private boolean uploading;
+    private boolean deferMaintenance;
     private String lastUploadStatus = "not uploaded";
     private CoverageServerConfiguration configuration;
     private boolean diagnosing;
@@ -49,6 +62,7 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
     private String consoleMessage = "等待验证：GET /health 不鉴权，上传使用测试包内受限凭证。";
     private CoverageConsoleState.Tone consoleTone = CoverageConsoleState.Tone.IDLE;
     private String coverageSummary = "正在读取本地 Coverage 状态…";
+    private String lastSnapshotFailure="";
     private int lastSnapshotSize;
     private long lastSnapshotMilliseconds;
     private volatile CoverageConsoleState consoleState = new CoverageConsoleState("", false,
@@ -67,13 +81,12 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
             consoleState = new CoverageConsoleState("", false, "仅支持主进程", status, false, false, false, false, false, 0, CoverageConsoleState.Tone.FAILURE);
             owner.shutdown();
             network.shutdown();
+            preparation.shutdown();
             return;
         }
         application.registerActivityLifecycleCallbacks(this);
         owner.execute(() -> perform(() -> {
             configuration = new CoverageServerConfiguration(application);
-            queue = new DurableQueue(new File(application.getNoBackupFilesDir(),"coverage-v1"));
-            rescanQueueCounts();
             byte[] raw;
             try (java.io.InputStream input = application.getAssets().open("coverage/build.json");
                  java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
@@ -86,12 +99,22 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
                 raw = output.toByteArray();
             }
             metadata = new JSONObject(new String(raw,StandardCharsets.UTF_8));
-            if (metadata.getInt("schema_version") != 2 || !metadata.getString("platform").equals("android") ||
+            if (!(metadata.get("schema_version") instanceof Integer) || metadata.getInt("schema_version") != 2 || !metadata.getString("platform").equals("android") ||
                 !metadata.getString("coverage_engine").equals("jacoco") || !metadata.getString("jacoco_version").equals("0.8.16") ||
                 !metadata.getString("process_scope").equals("main") || !metadata.getString("application_id").equals(application.getPackageName()))
                 throw new IllegalStateException("metadata identity mismatch");
-            for (String key : new String[]{"build_id","cycle_id"}) UUID.fromString(metadata.getString(key));
+            for (String key : new String[]{"build_id","cycle_id"}) DurableQueue.uuid(metadata.getString(key));
+            if(metadata.getString("variant").trim().isEmpty() || metadata.getString("run_upload_token").trim().isEmpty())
+                throw new IllegalStateException("invalid package metadata");
+            java.net.URL origin=new java.net.URL(metadata.getString("server_url"));
+            if(!(origin.getProtocol().equals("http") || origin.getProtocol().equals("https")) || origin.getHost().isEmpty() ||
+                origin.getUserInfo()!=null || origin.getQuery()!=null || origin.getRef()!=null || !(origin.getPath().isEmpty() || origin.getPath().equals("/")))
+                throw new IllegalStateException("invalid package origin");
             metadataReady = true;
+            queue = new DurableQueue(new File(application.getNoBackupFilesDir(),"coverage-v1"),metadata.getString("cycle_id"));
+            idleMaintenance();
+            rescanQueueCounts();
+            mergeEnabled=mergeAvailable();
             Class<?> runtime = Class.forName("org.jacoco.agent.rt.RT");
             agent = runtime.getMethod("getAgent").invoke(null);
             Class<?> api = Class.forName("org.jacoco.agent.rt.IAgent");
@@ -210,8 +233,8 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
             uploading || diagnosing, configuration != null,
             configuration != null && metadataReady && !metadata.optString("server_url").isEmpty(),
             configuration != null && metadataReady && !metadata.optString("run_upload_token").trim().isEmpty(),
-            configuration != null && queue != null, configurationRevision,
-            uploading || diagnosing ? CoverageConsoleState.Tone.WORKING : consoleTone);
+            configuration != null && metadataReady && queue != null, configurationRevision,
+            uploading || diagnosing ? CoverageConsoleState.Tone.WORKING : consoleTone,mergeAvailable(),mergeEnabled);
     }
 
     /** Full validation is limited to initialization, batch boundaries and recovery after a save failure. */
@@ -224,11 +247,16 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
     private void refreshCoverageSummary() {
         if (queue == null) return;
         String counts = queueCounts == null ? "本地计数暂不可用，已保留原始数据。"
-            : "pending：" + queueCounts.pending + "  uploaded：" + queueCounts.uploaded;
+            : "pending：" + queueCounts.pending + "  uploaded：" + queueCounts.uploaded +
+                "  retryable：" + queueCounts.retryable + "  permanent：" + queueCounts.permanent;
         JSONObject current = metadata == null ? new JSONObject() : metadata;
         coverageSummary = "Cycle：" + current.optString("cycle_id", "无") + "\nBuild：" + current.optString("build_id", "无") +
             "\nVariant：" + current.optString("variant", "无") + "\n" + counts +
-            "\n最近上传失败：" + uploadFailures + "（失败数据继续保留）\n跨启动合并：Android 暂不支持，逐份上传原始 .exec。";
+            "\n本次失败：" + uploadFailures + "；接收对象：" + uploaded + "；聚合完成来源：" + deliveredSources +
+            "\n跨启动合并：" + (mergeAvailable() ? (mergeEnabled ? "已开启" : "已关闭") : mergeUnavailableReason()) +
+            "\n" + preparationStatus + "\n回退组："+fallbackGroups+(lastFallback.isEmpty()?"":"（"+lastFallback+"）")+
+            "；请求/重试 gzip："+requestBytes+" B\n" + cleanupStatus;
+        if(!lastSnapshotFailure.isEmpty()) coverageSummary+="\n"+lastSnapshotFailure;
         if (lastSnapshotSize > 0) coverageSummary += "\n最近快照：" + lastSnapshotSize + " 字节，" + lastSnapshotMilliseconds + " ms";
     }
 
@@ -244,10 +272,17 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
             // Untouched trusted package defaults retain the legacy per-envelope route, including isolated fixtures.
             boolean packageDefault = effective == null && (text == null || metadataReady && text.trim().equals(metadata.optString("server_url")));
             batchServerURL = packageDefault ? null : prepareServerURL(text != null ? text : effective, false);
+            if (!metadataReady || queue==null) throw new IllegalStateException("当前包元数据不可用，未接管历史队列。");
+            idleMaintenance();
+            queue.recover();
             snapshotSaved = true;
             try { save("user_upload"); } catch (Exception error) { snapshotSaved = false; }
             if (queue == null) throw new IllegalStateException("queue unavailable");
-            uploadBatch = queue.pending();
+            uploadBatch = new java.util.ArrayList<>(UploadGroup.freeze(queue,mergeEnabled && mergeAvailable()));
+            batchIdentity++;
+            batchBudget=mergeBudget.freeze();
+            deliveredSources=0;fallbackGroups=0;requestBytes=0;lastFallback="";lastFailureCode="";deferMaintenance=false;
+            preparationStatus="准备冻结的当前 Cycle 批次";
             rescanQueueCounts();
             uploadIndex = uploaded = uploadFailures = 0;
             uploading = true;
@@ -258,64 +293,142 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
         }, true);
     }
 
-    /** Only this owner reads queue state; the network executor receives frozen request values. */
+    /** Preparation and HTTP receive frozen inputs; every commit returns to the owner. */
     private void uploadNext() {
-        while (uploadIndex < uploadBatch.size()) {
-            final File directory = uploadBatch.get(uploadIndex++);
-            final JSONObject envelope;
-            final byte[] payload;
-            final String destination;
-            try {
-                envelope = queue.load(directory);
-                payload = queue.payload(directory,envelope);
-                destination = batchServerURL != null ? batchServerURL : envelope.getJSONObject("connection").getString("server_url");
-            } catch (Exception failure) {
-                uploadFailures++;
-                continue;
-            }
-            lastUploadStatus = "uploading saved snapshot";
-            status = lastUploadStatus;
-            network.execute(() -> {
-                JSONObject receipt = null;
-                boolean failed = false;
-                try { receipt = new RunUploader().send(envelope,payload,destination); }
-                catch (Exception failure) { failed = true; }
-                final JSONObject response = receipt;
-                final boolean networkFailed = failed;
-                owner.execute(() -> {
-                    if (networkFailed) uploadFailures++;
-                    else {
-                        try {
-                            queue.acknowledge(directory,envelope,response);
-                            uploaded++;
-                            if (queueCounts != null) { queueCounts.pending--; queueCounts.uploaded++; }
-                        } catch (Exception failure) {
-                            uploadFailures++;
-                            // A receipt may already be durable; reconcile once at the batch boundary.
-                            queueCounts = null;
+        if(uploadIndex>=uploadBatch.size()) {finishBatch();return;}
+        final UploadGroup group=uploadBatch.get(uploadIndex++);
+        final long identity=batchIdentity,started=System.nanoTime();
+        final MergeBudget budget=batchBudget;
+        final File root=queue.root;
+        status="preparing saved snapshots";
+        preparation.execute(()->{
+            BatchPreparation.Result prepared=null; Exception failure=null;
+            try {prepared=BatchPreparation.prepare(group,launch,Process.myPid(),budget,root,started);}
+            catch(Exception error) {failure=error;}
+            final BatchPreparation.Result result=prepared; final Exception error=failure;
+            owner.execute(()->{
+                if(!uploading || identity!=batchIdentity) return;
+                if(error!=null) {
+                    uploadFailures++;deferMaintenance=true;lastFailureCode=error instanceof OriginalDataFailure?"original_invalid":"preparation_failed";preparationStatus="原始准备失败，材料保留";
+                    for(UploadGroup.Source source:group.sources) try {
+                        boolean invalid=error instanceof OriginalDataFailure && source.directory.equals(((OriginalDataFailure)error).directory);
+                        queue.state(source.directory,invalid?"failed_permanent":"failed_retryable",invalid?"original_invalid":"preparation_failed");
+                    }catch(Exception ignored) {queueCounts=null;}
+                    finishBatch();return;
+                }
+                if(!result.fallback.isEmpty()) {fallback(group,result.fallback);return;}
+                preparationStatus="准备 "+TimeUnit.NANOSECONDS.toMillis(result.elapsedNanos)+" ms；完整 gzip："+
+                    result.request.body.length+" B；原始合计："+result.originalGzipBytes+" B；最大原始："+result.largestOriginal+
+                    " B；进程峰值 RSS："+(result.processPeakBytes<0?"不可用":result.processPeakBytes+" B");
+                final JSONObject envelope; final File directory;
+                try {
+                    envelope=new JSONObject(result.envelope);queue.validate(envelope);
+                    if(result.aggregate) {
+                        if(!group.matches(envelope)) throw new IllegalStateException("worker source mismatch");
+                        if(queue.rejected(envelope)) {
+                            uploadFailures++;lastFailureCode="historical_aggregate_rejected";preparationStatus="跳过历史永久拒绝组合";uploadNext();return;
                         }
-                    }
-                    uploadNext();
-                    refreshCoverageSummary();
-                    publishConsoleState();
-                });
+                        if(!budget.permits(root,result.started)) {fallback(group,"resource_budget");return;}
+                        try {directory=queue.publishAggregate(envelope,result.payload);}
+                        catch(Exception commit) {fallback(group,"aggregate_commit_failed");return;}
+                    } else directory=group.sources.get(0).directory;
+                    queue.state(directory,"uploading","prepared");
+                    // Durable publication is part of the preparation time budget.
+                    if(result.aggregate && !budget.permits(root,result.started)) {fallback(group,"resource_budget");return;}
+                } catch(Exception commit) {uploadFailures++;deferMaintenance=true;lastFailureCode="state_commit_failed";preparationStatus="本地状态提交失败，停止批次";finishBatch();return;}
+                sendPrepared(directory,envelope,result,identity);
             });
-            return;
-        }
-        uploading = false;
-        uploadBatch = null;
-        lastUploadStatus = "durable receipts: " + uploaded + "; retained failures: " + uploadFailures +
-            (snapshotSaved ? "" : "; current snapshot unavailable");
-        status = lastUploadStatus;
-        consoleMessage = "覆盖数据上传结束\n已确认：" + uploaded + "；失败保留：" + uploadFailures +
-            (snapshotSaved ? "" : "\n最新快照生成失败，已尝试上传此前保留数据。");
-        consoleTone = uploadFailures == 0 && snapshotSaved ? CoverageConsoleState.Tone.SUCCESS : CoverageConsoleState.Tone.FAILURE;
-        rescanQueueCounts();
-        refreshCoverageSummary();
+        });
+    }
+
+    private void fallback(UploadGroup group,String reason) {
+        fallbackGroups++;lastFallback=reason;
+        preparationStatus="逐份原始 gzip 回退："+reason;
+        List<UploadGroup> raw=new java.util.ArrayList<>();
+        for(UploadGroup.Source source:group.sources) raw.add(new UploadGroup(java.util.Collections.singletonList(source)));
+        uploadBatch.addAll(uploadIndex,raw);uploadNext();
+    }
+
+    private void sendPrepared(File directory, JSONObject envelope, BatchPreparation.Result prepared, long identity) {
+        final String frozen=envelope.toString();
+        final String destination;
+        try {destination=batchServerURL!=null?batchServerURL:envelope.getJSONObject("connection").getString("server_url");}
+        catch(Exception error) {uploadFailures++;finishBatch();return;}
+        status="uploading saved snapshot";
+        network.execute(()->{
+            JSONObject echo=null;UploadFailure failure=null;RunUploader uploader=new RunUploader();
+            try {echo=uploader.sendPrepared(new JSONObject(frozen),prepared.request,destination);}
+            catch(UploadFailure error) {failure=error;}
+            catch(Exception error) {failure=new UploadFailure("request_preparation_failed",false,true);}
+            final JSONObject response=echo;final UploadFailure error=failure;
+            owner.execute(()->{
+                if(!uploading || identity!=batchIdentity) return;
+                requestBytes+=(long)prepared.request.body.length*uploader.attempts;
+                UploadFailure outcome=error;
+                if(outcome==null) {
+                    try {queue.verifyReceipt(directory,envelope,response);}
+                    catch(Exception mismatch) {outcome=new UploadFailure("invalid_receipt",true,false);}
+                }
+                boolean stop=false;
+                if(outcome!=null) {
+                    uploadFailures++;queueCounts=null;lastFailureCode=outcome.code;
+                    try {queue.state(directory,outcome.permanent?"failed_permanent":"failed_retryable",outcome.code);}
+                    catch(Exception commit) {stop=true;deferMaintenance=true;lastFailureCode="state_commit_failed";}
+                    stop|=outcome.stop || prepared.aggregate && outcome.permanent;
+                } else {
+                    try {
+                        queue.acknowledge(directory,envelope,response);uploaded++;
+                        if(prepared.aggregate) deliveredSources+=envelope.getJSONObject("metadata").getJSONObject("aggregation").getJSONArray("sources").length();
+                        if(queueCounts!=null) {
+                            int completed=prepared.aggregate?envelope.getJSONObject("metadata").getJSONObject("aggregation").getJSONArray("sources").length():1;
+                            queueCounts.pending-=completed;
+                            if(prepared.aggregate) queueCounts.aggregateDelivered+=completed;else queueCounts.uploaded++;
+                        }
+                    } catch(Exception commit) {uploadFailures++;queueCounts=null;stop=true;deferMaintenance=true;lastFailureCode="receipt_commit_failed";preparationStatus="严格确认提交失败，停止批次";}
+                }
+                if(stop) finishBatch();else uploadNext();
+                refreshCoverageSummary();publishConsoleState();
+            });
+        });
+    }
+
+    private void finishBatch() {
+        uploading=false;uploadBatch=null;
+        lastUploadStatus="durable receipts: "+uploaded+"; retained failures: "+uploadFailures+
+            (snapshotSaved?"":"; current snapshot unavailable");
+        status=lastUploadStatus;
+        consoleMessage="覆盖数据上传结束\n已确认对象："+uploaded+"；失败保留："+uploadFailures+
+            "；聚合完成来源："+deliveredSources+(lastFailureCode.isEmpty()?"":"\n失败分类："+lastFailureCode)+(snapshotSaved?"":"\n最新快照生成失败，已尝试上传此前保留数据。");
+        consoleTone=uploadFailures==0 && snapshotSaved?CoverageConsoleState.Tone.SUCCESS:CoverageConsoleState.Tone.FAILURE;
+        if(!deferMaintenance) idleMaintenance();else cleanupStatus="本地确认/状态待恢复，清理延后";
+        rescanQueueCounts();refreshCoverageSummary();publishConsoleState();
+    }
+
+    /** Only actual idle lifecycle boundaries may recover/retire, never the periodic capture timer. */
+    private void idleMaintenance() {
+        if(queue==null || uploading) return;
+        try {queue.recover();queue.retire();cleanupStatus="本地退役完成";}
+        catch(Exception error) {cleanupStatus="本地恢复/清理待重试，已保留完成依据与未确认材料";}
+    }
+
+    private boolean mergeAvailable() {
+        return metadataReady && "android-run-aggregation/1".equals(metadata.optString("run_aggregation_contract")) && mergeBudget.accepted;
+    }
+
+    private String mergeUnavailableReason() {
+        if(!metadataReady || !"android-run-aggregation/1".equals(metadata.optString("run_aggregation_contract"))) return "包内未冻结兼容合同，逐份原始上传";
+        return "设备等价性与资源门禁未通过，逐份原始上传";
+    }
+
+    /** Affects the next user action only; never networks, clears receipts or changes an active batch. */
+    public void setCrossLaunchMergeEnabled(boolean enabled) {
+        if(owner.isShutdown()) return;
+        owner.execute(()->{mergeEnabled=enabled && mergeAvailable();refreshCoverageSummary();publishConsoleState();});
     }
 
     private void save(String reason) throws Exception {
         long started = System.nanoTime();
+        lastSnapshotFailure="当前采集不可用，已有数据保留";
         if (queue == null || capture == null || agent == null) throw new IllegalStateException("coverage unavailable");
         // false is essential: all snapshots remain cumulative within this launch.
         byte[] execution = (byte[])capture.invoke(agent,false);
@@ -330,7 +443,12 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
         JSONObject connection = new JSONObject();
         for (String key : new String[]{"server_url","run_upload_token"}) connection.put(key,metadata.getString(key));
         try { queue.save(run,connection,execution); }
-        catch (Exception failure) { queueCounts = null; throw failure; }
+        catch (Exception failure) {
+            queueCounts = null;
+            lastSnapshotFailure=failure instanceof QueueCapacityException?"存储额度不足，已有数据保留":"本地快照保存失败，已有数据保留";
+            throw failure;
+        }
+        lastSnapshotFailure="";
         if (queueCounts != null) queueCounts.pending++;
         lastSnapshotSize = execution.length;
         lastSnapshotMilliseconds = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
@@ -362,9 +480,13 @@ public final class CoverageRuntime implements Application.ActivityLifecycleCallb
     }
 
     @Override public void onActivityStarted(Activity activity) {
-        owner.execute(() -> { foregroundActivities++; });
+        if(owner.isShutdown()) return;
+        owner.execute(() -> {
+            if(foregroundActivities++==0 && !uploading) {idleMaintenance();rescanQueueCounts();refreshCoverageSummary();publishConsoleState();}
+        });
     }
     @Override public void onActivityStopped(Activity activity) {
+        if(owner.isShutdown()) return;
         owner.execute(() -> {
             foregroundActivities = Math.max(0,foregroundActivities - 1);
             if (foregroundActivities == 0) perform(() -> save("background"));

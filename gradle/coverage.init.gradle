@@ -42,6 +42,11 @@ if (!contextPath) throw new GradleException('Coverage Debug requires a prepared 
 def contextFile = new File(contextPath)
 def context = new JsonSlurper().parse(contextFile)
 def output = contextFile.parentFile
+// A package cannot gain a newer aggregation contract after prepare or silently patch its asset.
+def frozenContract = context.run_aggregation_contract
+if (!(frozenContract in [null, 'android-run-aggregation/1']) || context.metadata.run_aggregation_contract != frozenContract ||
+    new JsonSlurper().parse(new File(output,'metadata.json')) != context.metadata)
+    throw new GradleException('Frozen metadata/aggregation contract differs')
 def compilerRecords = Collections.synchronizedMap(new TreeMap())
 def generatorRecords = Collections.synchronizedMap(new TreeMap())
 def libraryArtifacts = Collections.synchronizedMap(new TreeMap())

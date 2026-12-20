@@ -3,6 +3,13 @@
 import re
 
 
+def upload_finished(message):
+    """Periodic saves may prefix the status after completion; active headings still reject."""
+    heading, separator, status = message.rpartition('运行状态：')
+    return bool(separator and '覆盖数据上传结束\n' in heading and
+                re.fullmatch(r'(?:snapshot durable; )?durable receipts: \d+; retained failures: \d+(?:; current snapshot unavailable)?', status.strip()))
+
+
 class HostCoverageConsole:
     """Keep host navigation separate from the disposable fixture's SDK UPLOAD controls."""
 
@@ -31,7 +38,7 @@ class HostCoverageConsole:
 
     def finished(self):
         # Match the current public state, not a previous batch mentioned in another message.
-        return self.status().rsplit('运行状态：', 1)[-1].startswith('durable receipts:')
+        return upload_finished(self.status())
 
     def _find(self, predicate, towards_top):
         for attempt in range(9):

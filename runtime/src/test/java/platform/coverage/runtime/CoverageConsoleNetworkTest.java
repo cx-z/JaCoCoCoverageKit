@@ -125,6 +125,35 @@ public class CoverageConsoleNetworkTest {
         assertFalse(multipart.get().contains("original-token"));
     }
 
+    @Test public void retriesAtMostThreeTimesWithIdenticalGzipBytes() throws Exception {
+        server.setDispatcher(new Dispatcher() {
+            @Override public MockResponse dispatch(RecordedRequest request) {return respond(503,"{}");}
+        });
+        JSONObject envelope=new JSONObject().put("metadata",new JSONObject().put("run_id","frozen-run"))
+            .put("sha256","fixture").put("connection",new JSONObject().put("run_upload_token","fixture"));
+        try {new RunUploader().send(envelope,new byte[]{1,2},origin);fail("server failure accepted");}
+        catch(UploadFailure expected) {assertFalse(expected.permanent);assertFalse(expected.stop);}
+        assertEquals(3,server.getRequestCount());
+        RecordedRequest one=server.takeRequest(),two=server.takeRequest(),three=server.takeRequest();
+        assertEquals(one.getBody(),two.getBody());assertEquals(two.getBody(),three.getBody());
+        assertEquals(one.getHeader("Content-Type"),three.getHeader("Content-Type"));
+    }
+
+    @Test public void authenticationStopsAndPermanentRejectionNeverRetries() throws Exception {
+        for(int code:new int[]{401,403,409,400,302}) {
+            server.enqueue(respond(code,"{}"));
+            JSONObject envelope=new JSONObject().put("metadata",new JSONObject().put("run_id","run"))
+                .put("sha256","fixture").put("connection",new JSONObject().put("run_upload_token","fixture"));
+            int before=server.getRequestCount();
+            try {new RunUploader().send(envelope,new byte[]{1},origin);fail("rejection accepted");}
+            catch(UploadFailure expected) {
+                assertEquals(code==401 || code==403,expected.stop);
+                assertEquals(!(code==401 || code==403),expected.permanent);
+            }
+            assertEquals(before+1,server.getRequestCount());
+        }
+    }
+
     private static byte[] read(InputStream input) throws java.io.IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];

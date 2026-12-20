@@ -8,7 +8,9 @@
 
 主要面向 Kotlin 应用，也兼容 Java，适用于内部调试包的真机测试与人工测试。SDK 保存运行证据并由用户主动上传，服务端负责增量覆盖率与报告；本仓库提供配套的 JaCoCo 分析工具。
 
-SDK 版本为 **0.1.0**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
+SDK 版本为 **0.1.1**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
+
+AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.1 的范围及合并关闭门禁见[变更记录](CHANGELOG.md)。
 
 ## 与 Hub 和服务端的关系
 
@@ -94,8 +96,8 @@ CoverageRuntime.install(application).openConsole(activity);
 ## 采集、上传与分析边界
 
 - 启动及生命周期快照在本地执行；只有明确的上传、健康检查或探测操作联网。
-- 覆盖安装不改变待上传对象原有的 Cycle / Build 身份。上传接收凭据必须通过完整校验，失败或未知响应保留相应数据。
-- 当前仅支持主进程；Native、Release / R8、动态代码和 IPC 不在支持范围内。没有客户端跨启动合并或自动后台上传。
+- 只恢复、统计、上传和退役当前包 Cycle；其他 Cycle 保留并忽略，同 Cycle 旧 Build 保留原身份可上传。上传接收凭据必须通过完整校验，失败或未知响应保留相应数据。
+- 当前仅支持主进程；Native、Release / R8、动态代码和 IPC 不在支持范围内。客户端跨启动 exec 合并因引擎内部内存保护待重新完成设备验收，当前默认关闭且不可由包合同或公开开关越过；继续逐份原始 gzip 上传。不自动后台上传。
 - 服务端仅在同一 Build 内合并匹配的原始 class / exec；历史继承需独立的源码及编译证据。部分指令命中的行保留未完全覆盖语义。
 - 引擎使用固定的 `jacoco-0.8.16-asm-bounds-v1` 派生核心及完整性清单，设备 agent 保持上游 0.8.16。来源、预算与复现说明见 helper 文档。
 - Android 原始输入与完成证据的保留规则由服务端维护，LLVM compaction 不能授权 Android 删除。容量需计入分析输出和历史证据，不能只计算 exec 字节。

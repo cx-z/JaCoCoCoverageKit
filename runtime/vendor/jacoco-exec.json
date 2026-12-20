@@ -1,0 +1,52 @@
+{
+  "version": "0.8.16",
+  "source_url": "https://repo.maven.apache.org/maven2/org/jacoco/org.jacoco.core/0.8.16/org.jacoco.core-0.8.16-sources.jar",
+  "source_sha256": "b409cd73e8de335530531e4895f05f409b41a7cac56b69787d60507b09b06cc4",
+  "transformation": "Package/import namespace relocation only: org.jacoco.core -> platform.coverage.runtime.internal.jacoco",
+  "files": {
+    "org/jacoco/core/data/ExecutionData.java": {
+      "upstream_sha256": "1519a31b2261ba698e59e7a286cbe81bc0441aa949a00d6d923445adbf0f6498",
+      "vendored_sha256": "76b85d09052d8c5a3f290651d324a787fb058cf503fd3845df13ace345ba01c4"
+    },
+    "org/jacoco/core/data/ExecutionDataReader.java": {
+      "upstream_sha256": "b0d4ace350d843e14ac2a693f6ced7ff19416c24239382f0eb16bb9be84e4044",
+      "vendored_sha256": "4445ef32c597fd3409ef869dfd908d615a0d5d7dff561c9aac335cc70755e956"
+    },
+    "org/jacoco/core/data/ExecutionDataStore.java": {
+      "upstream_sha256": "feb86ec282e05740b685dbe1e3c8cdfb939db7d043874afb6392ff900c5a5cdb",
+      "vendored_sha256": "ddb1f7ac7d2b73dacdfb3b8e99bed46f7185026e82d9cf96af2a96808471ae06"
+    },
+    "org/jacoco/core/data/ExecutionDataWriter.java": {
+      "upstream_sha256": "1a98aedffdbf1f521d723d15cccf36bab3498f9612055fe21819b712e8b49fed",
+      "vendored_sha256": "1e409299ef28aab8f82d9e63c487ab039ce262800af2281833451394d149a241"
+    },
+    "org/jacoco/core/data/IExecutionDataVisitor.java": {
+      "upstream_sha256": "11d493afd8af104b2ae038c9c7ae420038cff25fa50a1440120ce418e165544c",
+      "vendored_sha256": "b2328554c96adad997cffe58ee199c3170060cfd348fb6a30b3aa8c6439f1015"
+    },
+    "org/jacoco/core/data/ISessionInfoVisitor.java": {
+      "upstream_sha256": "6cf6006e36d77d6fd2bb276fbcd8c4314f1aee4272e2acede2a0ce750249f19c",
+      "vendored_sha256": "6cc212e80f522a586ae934f0297e5ecb488fad1400dc75d033c0749447e12f8b"
+    },
+    "org/jacoco/core/data/IncompatibleExecDataVersionException.java": {
+      "upstream_sha256": "6e910145ec9943c1584200c111fff14692facd43e287c5cc932e3d9fcd760dff",
+      "vendored_sha256": "65d1998a5edc7a54387faf79b263e39d88504912fb054b32f695858c28e2d530"
+    },
+    "org/jacoco/core/data/SessionInfo.java": {
+      "upstream_sha256": "b0690b6c2b64c84cb9372487ab62425cd73fce1238b2269816230124b5367abd",
+      "vendored_sha256": "540146db344608831f7080657ef34e66fed0713b98c34bc9f0e94f9765cffc7f"
+    },
+    "org/jacoco/core/data/SessionInfoStore.java": {
+      "upstream_sha256": "5149fa1d7b800f7e19d53145360e742f1914456f4db054e84132e20bd9d7f3d6",
+      "vendored_sha256": "dc1b0cdf41b34d93463230d08fa782f622c26f0b33e1b932b163360cdcc85655"
+    },
+    "org/jacoco/core/internal/data/CompactDataInput.java": {
+      "upstream_sha256": "7ee8a5a65f4396ec2264f534e7909f0fd38d758ad4ae47c14c336d83ca9ac0fe",
+      "vendored_sha256": "bb3f76a6c07e8b6cd514796166ded2c5e580553d766aa1aa8012897401c8a657"
+    },
+    "org/jacoco/core/internal/data/CompactDataOutput.java": {
+      "upstream_sha256": "ad808a46a938623af5fe43b41d5207bd3d9429723a57a4f45c1edc351f54ce2b",
+      "vendored_sha256": "77a6e38825cdde3a47e076b0a820467b32d8cbb36075870321d9eb08fd38544f"
+    }
+  }
+}

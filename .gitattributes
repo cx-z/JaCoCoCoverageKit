@@ -1,0 +1,2 @@
+# Keep the upstream license verbatim, including its two trailing spaces.
+runtime/vendor/LICENSE-EPL-2.0.txt whitespace=-blank-at-eol

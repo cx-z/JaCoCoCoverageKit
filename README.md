@@ -6,7 +6,9 @@ JaCoCoCoverageKit is the Android runtime code coverage SDK, build tooling and Ja
 
 During real-device and manual QA testing, the SDK collects and persists JaCoCo exec data for explicit upload. [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) invokes the matching helper and owns coverage analysis, Git diff coverage, historical mapping and reports. Build the runtime AAR and helper from source; Release / R8, Native, multiple processes and dynamic code are unsupported.
 
-SDK version: **0.1.0**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
+SDK version: **0.1.1**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
+
+Download the AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.1 scope and disabled merge gate.
 
 ## Relationship to Hub and the server
 
@@ -92,8 +94,8 @@ See runtime documentation for type references and initialization. The opt-in exp
 ## Collection, upload, and analysis boundaries
 
 - Startup and lifecycle snapshots run locally. Only explicit upload, health, or probe actions access the network.
-- Over-installation does not change the original Cycle / Build identity of pending objects. Upload receipts require full validation; failed or unknown responses preserve the relevant data.
-- Only the main process is currently supported. Native, Release / R8, dynamic code, and IPC are unsupported. There is no client-side cross-launch merging or automatic background upload.
+- Only the current package Cycle is recovered, counted, uploaded and retired; other Cycle files remain untouched. Current-Cycle old Builds retain original identities. Upload receipts require full validation; failed or unknown responses preserve the relevant data.
+- Only the main process is currently supported. Native, Release / R8, dynamic code, and IPC are unsupported. Cross-launch exec merging is currently disabled pending renewed device acceptance of the internal memory guard; original gzip remains available. The frozen package contract cannot bypass this gate. There is no automatic background upload.
 - The server merges matching original class / exec inputs only within one Build. Historical inheritance requires separate source and compiler evidence. Lines with partially hit instructions retain incomplete-coverage semantics.
 - The engine uses the pinned `jacoco-0.8.16-asm-bounds-v1` derived core and integrity manifests; the device agent remains upstream 0.8.16. See helper documentation for provenance, budgets, and reproduction.
 - The server owns retention rules for Android original inputs and completed evidence. LLVM compaction does not authorize Android deletion. Capacity planning must include analysis outputs and historical evidence, beyond exec bytes.

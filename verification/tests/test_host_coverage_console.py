@@ -72,6 +72,15 @@ class HostConsoleTest(unittest.TestCase):
         device.message = '正在刷新\n\n运行状态：snapshot durable; durable receipts: 2; retained failures: 0'
         self.assertFalse(console.finished())
 
+    def test_periodic_capture_after_batch_keeps_completion(self):
+        device = self.Device()
+        console = HostCoverageConsole(device)
+        console.open(device.origin)
+        device.message = '覆盖数据上传结束\n已确认对象：2\n\n运行状态：snapshot durable; durable receipts: 2; retained failures: 0'
+        self.assertTrue(console.finished())
+        device.message = '正在刷新并上传覆盖数据…\n\n运行状态：snapshot durable; durable receipts: 2; retained failures: 0'
+        self.assertFalse(console.finished())
+
     def test_override_is_rejected_before_isolated_upload(self):
         device = self.Device()
         device.source = '地址来源：用户覆盖地址'

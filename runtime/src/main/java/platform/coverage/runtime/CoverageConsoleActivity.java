@@ -30,6 +30,7 @@ import android.widget.TextView;
 /** Native SDK detail form; runtime owns all configuration, files, requests and batch state. */
 public final class CoverageConsoleActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
+    private android.widget.Switch merge;
     private Button coverageUpload;
     private Button save;
     private Button restore;
@@ -105,6 +106,11 @@ public final class CoverageConsoleActivity extends Activity {
         form.addView(label("当前 Coverage Build", true));
         summary = label("正在读取本地 Coverage 状态…", false);
         form.addView(summary);
+        merge=new android.widget.Switch(this);
+        merge.setText("同 Build 跨启动合并（影响下次上传）");
+        merge.setEnabled(false);
+        merge.setOnClickListener(view->runtime.setCrossLaunchMergeEnabled(merge.isChecked()));
+        form.addView(merge);
         coverageUpload = action(form, "上传覆盖数据", true, () -> runtime.upload(serverURL.getText().toString()));
         form.addView(label("Coverage 服务 URL", true));
         serverURL = new EditText(this);
@@ -127,7 +133,7 @@ public final class CoverageConsoleActivity extends Activity {
         result.setPadding(dp(14), dp(14), dp(14), dp(14));
         form.addView(result);
         form.addView(label("连接失败时请依次确认 Coverage 服务、服务器地址、当前 Wi-Fi、设备 VPN、AP/VLAN 和系统网络设置。" +
-            "Android 暂不支持跨启动合并；恢复默认地址不会清除本地数据。", false));
+            "合并不可用时逐份上传原始数据；恢复默认地址不会清除本地数据。", false));
         Button settings = new Button(this);
         settings.setText("打开系统设置");
         styleButton(settings, false);
@@ -160,6 +166,8 @@ public final class CoverageConsoleActivity extends Activity {
             renderedRevision = state.configurationRevision;
         }
         source.setText(state.userOverride ? "地址来源：用户覆盖地址" : "地址来源：包内默认地址");
+        merge.setEnabled(state.mergeAvailable);
+        merge.setChecked(state.mergeEnabled);
         summary.setText(state.summary);
         renderResult(state);
         serverURL.setEnabled(!state.busy && state.canConfigure);

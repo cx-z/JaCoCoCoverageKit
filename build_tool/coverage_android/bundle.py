@@ -22,6 +22,12 @@ from ioscoverage.storage.android_source_mapping import source_mappings
 from ioscoverage.analysis.mapping.jvm_source_non_executable import declared_package
 
 
+def registration_identity(metadata):
+    """APK-only destination, credential and frozen capability never enter the Build manifest."""
+    return {key:value for key,value in metadata.items()
+            if key not in {"server_url", "run_upload_token", "run_aggregation_contract"}}
+
+
 def assemble(context, work, probe_records):
     """Fail on missing business/source ownership rather than reclassify it as external."""
     work = Path(work)
@@ -270,7 +276,7 @@ def assemble(context, work, probe_records):
             target.writestr(info, raw)
     with bundle.open('rb') as stream:
         os.fsync(stream.fileno())
-    manifest = {k:v for k,v in metadata.items() if k not in ("server_url", "run_upload_token")}
+    manifest = registration_identity(metadata)
     manifest.update(scope_policy="all-packaged-v1", toolchain=context["toolchain"], artifacts={})
     artifacts = dict(apk=apk, analysis_bundle=bundle)
     for role, path in artifacts.items():

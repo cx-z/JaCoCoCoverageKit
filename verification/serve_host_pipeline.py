@@ -62,14 +62,16 @@ def run(args):
         thread = threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
-            cycle_id = previous['cycle_id'] if previous else str(uuid.uuid4())
-            if not previous:
-                with server.config.coverage_store._database() as db:
-                    db.execute("INSERT INTO coverage_cycles VALUES (?,1,'host-android-fixture',NULL,NULL,?,?,?,'active','fixture','fixture')",(cycle_id,args.target_ref,base,sha))
-            if args.mr_iid:
-                with server.config.coverage_store._database() as db:
-                    db.execute("UPDATE coverage_cycles SET mr_iid=?,mr_url=? WHERE id=?",(str(args.mr_iid),
-                        'https://'+args.gitlab_host+'/'+args.gitlab_project+'/merge_requests/'+str(args.mr_iid),cycle_id))
+            if previous:
+                cycle_id = previous['cycle_id']
+            else:
+                # Use the storage facade so schema additions and round confirmation
+                # follow the same contract as a normal freshly created Cycle.
+                payload = dict(schema_version=1, project='host-android-fixture',
+                    target_branch=args.target_ref, base_sha=base, head_sha=sha)
+                if args.mr_iid:
+                    payload.update(mr_iid=str(args.mr_iid), mr_url='https://'+args.gitlab_host+'/'+args.gitlab_project+'/merge_requests/'+str(args.mr_iid))
+                cycle_id = server.config.coverage_store.create_cycle(payload)['id']
             origin = 'http://127.0.0.1:'+str(server.server_port)
             config = args.output / 'config.json'
             if not previous:

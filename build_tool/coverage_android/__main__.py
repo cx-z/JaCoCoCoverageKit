@@ -62,13 +62,24 @@ def prepare(args):
         application_id=config["application_id"], variant=config["variant"], version_name=config["version_name"],
         version_code=config["version_code"], jacoco_version="0.8.16", process_scope="main",
         server_url=config["server_url"], run_upload_token=run_token)
+    if capability.get("run_aggregation_contract") == "android-run-aggregation/1":
+        metadata["run_aggregation_contract"] = "android-run-aggregation/1"
     args.work.mkdir(mode=0o700, parents=True, exist_ok=False)
     durable_json(args.work / "metadata.json", metadata)
     durable_json(args.work / "context.json", dict(schema_version=1, repository=repository,
-        metadata=metadata, round_confirmation=cycle.get("round_confirmation"), app_project=config["app_project"], toolchain=config["toolchain"],
+        metadata=metadata, run_aggregation_contract=metadata.get("run_aggregation_contract"), round_confirmation=cycle.get("round_confirmation"), app_project=config["app_project"], toolchain=config["toolchain"],
         engine_profile=json.loads((SDK / 'helper/engine-profile.json').read_bytes()),
         runtime_aar_sha256=digest((SDK / "runtime/build/outputs/aar/coverage-runtime-debug.aar").read_bytes()),
         plugin_sha256=digest((SDK / "gradle/coverage.init.gradle").read_bytes())))
+
+
+def verify_frozen_contract(context, work):
+    """Never upgrade an old context or patch an APK after prepare has frozen its contract."""
+    frozen = context.get("run_aggregation_contract")
+    if frozen not in (None, "android-run-aggregation/1") or context["metadata"].get("run_aggregation_contract") != frozen:
+        raise ValueError("frozen aggregation contract mismatch")
+    if json.loads((work / "metadata.json").read_bytes()) != context["metadata"]:
+        raise ValueError("prepared metadata changed")
 
 
 def build(args):
@@ -76,6 +87,7 @@ def build(args):
     from .bundle import assemble
     from ioscoverage.analysis.android.toolchain import verify_helper
     context = json.loads((args.work / "context.json").read_bytes())
+    verify_frozen_contract(context, args.work)
     verify_repository(context["repository"])
     plugin = SDK / "gradle/coverage.init.gradle"
     if digest(plugin.read_bytes()) != context["plugin_sha256"]:
@@ -104,6 +116,7 @@ def finalize(args):
     context = json.loads((args.work / "context.json").read_bytes())
     if (args.work / 'manifest.json').exists():
         raise ValueError('Build is already finalized')
+    verify_frozen_contract(context, args.work)
     verify_repository(context['repository'])
     if digest((SDK / 'gradle/coverage.init.gradle').read_bytes()) != context['plugin_sha256']:
         raise ValueError('build exporter changed after prepare')
@@ -130,6 +143,7 @@ def finalize(args):
 def register(args):
     """GET-recheck exact persisted identity, then atomically publish a private distribution."""
     context = json.loads((args.work / "context.json").read_bytes())
+    verify_frozen_contract(context, args.work)
     verify_repository(context["repository"])
     manifest = json.loads((args.work / "manifest.json").read_bytes())
     if set(manifest['artifacts']) != {'apk','analysis_bundle'} or manifest['artifacts']['apk']['filename'] != 'app.apk' or manifest['artifacts']['analysis_bundle']['filename'] != 'analysis_bundle.zip':
@@ -151,6 +165,7 @@ def register(args):
         if json.loads(apk.read("assets/coverage/build.json")) != context["metadata"]:
             raise ValueError("final APK metadata mismatch")
     subprocess.run([str(args.apksigner.resolve()), "verify", str(artifacts["apk"])], check=True, capture_output=True, timeout=60)
+    verify_frozen_contract(context, args.work)
     verify_repository(context["repository"])
     if args.distribution.exists():
         raise ValueError("distribution destination already exists")

@@ -24,6 +24,8 @@ def install(server,output,done):
         identifier,mode = command['id'],command['mode']
         if command.get('run_id') not in (None,payload['run_id']):
             mode = 'normal'
+        if command.get('build_id') not in (None,payload['build_id']):
+            mode = 'normal'
         if mode not in ('normal','http_500','http_409','wrong_receipt','wrong_size_type','wrong_time_type','hold'):
             raise ValueError('unsupported verification fault')
         with lock:
