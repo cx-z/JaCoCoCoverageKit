@@ -10,7 +10,7 @@ import sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
 from create_runtime_fixture import SDK_ROOT, SERVER_ROOT
-from coverage_android.paths import EXTENSION_ROOT, repository_path
+from companion_paths import EXTENSION_ROOT, repository_path
 sys.path.insert(0,str(SERVER_ROOT))
 from ioscoverage.web.pages.report import render_coverage_report_page
 

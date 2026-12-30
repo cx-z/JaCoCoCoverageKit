@@ -18,7 +18,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent),
                str(Path(__file__).resolve().parents[1] / 'build_tool')]
 from alignment_device import AlignmentDevice
 from coverage_android.identity import durable_json
-from coverage_android.paths import SERVER_ROOT
+from companion_paths import SERVER_ROOT
 sys.path.insert(0, str(SERVER_ROOT))
 from ioscoverage.runtime import RuntimePaths
 

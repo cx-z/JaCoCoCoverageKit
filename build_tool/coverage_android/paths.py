@@ -1,6 +1,5 @@
-"""Repository-owned paths and explicit locations of companion source checkouts."""
+"""Repository-owned paths."""
 
-import os
 from pathlib import Path
 
 
@@ -11,8 +10,3 @@ def repository_path(value):
     """Resolve relative operator input against this checkout instead of cwd."""
     path = Path(value).expanduser()
     return (SDK_ROOT / path).resolve()
-
-
-SERVER_ROOT = repository_path(os.environ.get("COVERAGE_SERVER_ROOT", "../server"))
-EXTENSION_ROOT = repository_path(os.environ.get(
-    "COVERAGE_EXTENSION_ROOT", "../chrome_plugins/GitLabCoverageExtension"))

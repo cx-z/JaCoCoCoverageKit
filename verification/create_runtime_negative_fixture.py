@@ -12,7 +12,7 @@ import sys
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 
 
 def create(output):

@@ -28,7 +28,7 @@ class PackagingClient:
     def request(self, method, path, body=None, content_type="application/json", length=None):
         """Refuse redirects, bound response size, and close sockets on all failures."""
         connection_type = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
-        connection = connection_type(self.url.hostname, self.url.port, timeout=120)
+        connection = connection_type(self.url.hostname, self.url.port, timeout=900 if path == "/api/v1/builds" else 120)
         headers = {"Authorization": "Bearer " + self.token, "Content-Type": content_type}
         if length is not None:
             headers["Content-Length"] = str(length)
@@ -41,13 +41,15 @@ class PackagingClient:
                 except (ValueError,AttributeError):code=None
                 if code=='android_source_scope_required':
                     raise PackagingUpgradeRequired('This new Build requires source-scope evidence; upgrade Android build tools and prepare a fresh Build. Existing registered artifacts remain unchanged.')
+                if code in ('build_id_conflict', 'build_round_conflict'):
+                    raise PackagingUpgradeRequired('Build conflicts with existing evidence. Preserve originals for operator review.')
             if response.status == 409:
                 try:
                     code=json.loads(raw).get('error')
                 except (ValueError,AttributeError):
                     code=None
                 if code in ('cycle_round_ended','round_confirmation_required','round_build_required'):
-                    raise ValueError('Testing round ended or changed; prepare and register a new Build for the current round ('+code+')')
+                    raise PackagingUpgradeRequired('Testing round ended or changed; prepare and register a new Build for the current round ('+code+')')
             if len(raw) > 16 * 1024 * 1024 or response.status not in (200, 201):
                 raise ValueError("packaging HTTP request failed (status %d)" % response.status)
             value = json.loads(raw)

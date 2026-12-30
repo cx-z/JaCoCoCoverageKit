@@ -9,7 +9,7 @@ import uuid
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'p0')]
 from verify_history import SOURCE, marker
 SOURCE = SOURCE.replace('        return kept + edited;', '        int independent = 40; // independent\n        return kept + edited;')

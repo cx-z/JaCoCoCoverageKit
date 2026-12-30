@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from device_queue_matrix import Device
 from coverage_android.identity import durable_json

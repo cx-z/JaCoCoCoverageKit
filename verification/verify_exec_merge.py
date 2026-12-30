@@ -11,7 +11,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 
 SDK = SDK_ROOT
 CACHE = Path.home() / '.gradle/caches/modules-2/files-2.1'

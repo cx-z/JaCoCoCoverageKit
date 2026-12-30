@@ -4,13 +4,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 from .identity import digest, durable_json, freeze_repository, git, verify_repository
-from .paths import SDK_ROOT, SERVER_ROOT
+from .paths import SDK_ROOT
 
-sys.path.insert(0, str(SERVER_ROOT))
-from ioscoverage.storage.android_source_scope import validate, FORMAT
+from android_materials.android_source_scope import validate, FORMAT
 
 SCRIPT = SDK_ROOT / 'gradle/source_scope.init.gradle'
 

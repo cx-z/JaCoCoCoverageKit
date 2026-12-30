@@ -2,24 +2,21 @@
 
 from pathlib import Path
 import json
-import sys
 import os
 from zipfile import ZipFile, ZipInfo, ZIP_STORED
 
 from .identity import digest, encoded, verify_repository, freeze_repository, durable_copy, file_digest
 from .origins import artifacts as resolved_artifacts
 
-from .paths import SERVER_ROOT
-sys.path.insert(0, str(SERVER_ROOT))
-from ioscoverage.storage.android_class import class_identity, jacoco_class_id
-from ioscoverage.storage.android_agp_policy import exclusion_reason
-from ioscoverage.storage.android_dex import defined_classes
-from ioscoverage.storage.android_d8_policy import generated_origin
-from ioscoverage.storage.android_bundle import validate_bundle
-from ioscoverage.integrations.git_repository import GitRepository
-from ioscoverage.storage.android_smap import kotlin_map
-from ioscoverage.storage.android_source_mapping import source_mappings
-from ioscoverage.analysis.mapping.jvm_source_non_executable import declared_package
+from android_materials.android_class import class_identity, jacoco_class_id
+from android_materials.android_agp_policy import exclusion_reason
+from android_materials.android_dex import defined_classes
+from android_materials.android_d8_policy import generated_origin
+from android_materials.android_bundle import validate_bundle
+from .identity import FrozenSources
+from android_materials.android_smap import kotlin_map
+from android_materials.android_source_mapping import source_mappings
+from android_materials.jvm_package import declared_package
 
 
 def registration_identity(metadata):
@@ -296,7 +293,7 @@ def assemble(context, work, probe_records):
     for role, path in artifacts.items():
         manifest["artifacts"][role] = dict(filename="app.apk" if role == "apk" else "analysis_bundle.zip",
                                            size=path.stat().st_size, sha256=file_digest(path))
-    validate_bundle(artifacts, manifest, GitRepository(Path(context["repository"]["root"])), 2 * 1024**3)
+    validate_bundle(artifacts, manifest, FrozenSources(context["repository"]), 2 * 1024**3)
     verify_repository(context["repository"])
     for snapshot,_ in snapshots:
         verify_repository(snapshot)

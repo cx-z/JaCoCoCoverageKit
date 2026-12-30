@@ -19,9 +19,8 @@ import uuid
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
-from coverage_android.__main__ import prepare,build,register
 from coverage_android.identity import encoded,durable_json
 from ioscoverage.runtime import RuntimePaths
 from ioscoverage.storage.analysis_state import AnalysisStateStore
@@ -108,10 +107,9 @@ def verify(args):
     os.environ['COVERAGE_PACKAGING_TOKEN']='fixture-packaging';os.environ['COVERAGE_RUN_UPLOAD_TOKEN']='fixture-run'
     os.environ['JAVA_HOME']=str(java.parent.parent)
     work=output/'work-B'
-    prepare(argparse.Namespace(work=work,config=output/'config.json'))
-    build(argparse.Namespace(work=work,gradle=args.gradle,java=java,
-        helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
-    register(argparse.Namespace(work=work,apksigner=args.apksigner,distribution=output/'distribution-B'))
+    subprocess.run([str(args.kit.resolve()/'coverage-debug'), '--work', str(work), 'package',
+        '--config', str(output/'config.json'), '--gradle', str(args.gradle.resolve()),
+        '--apksigner', str(args.apksigner.resolve()), '--distribution', str(output/'distribution-B')], check=True)
     # A new package with no Run must leave the last completed A report readable.
     previous = store.get_report(config['cycle_id'])
     assert previous['current_build_id'] == a['current_build_id']
@@ -146,4 +144,5 @@ def verify(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=repository_path,required=True)
     p.add_argument('--java',type=repository_path,required=True);p.add_argument('--gradle',type=repository_path,required=True);p.add_argument('--apksigner',type=repository_path,required=True)
+    p.add_argument('--kit',type=repository_path,required=True)
     verify(p.parse_args())

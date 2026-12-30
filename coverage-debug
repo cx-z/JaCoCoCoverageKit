@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Run the complete gate with a verified local installation."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+
+def check(root):
+    if any(p.is_symlink() for p in root.rglob("*")):
+        raise ValueError("unexpected symlink")
+    release = json.loads((root / "release.json").read_bytes())
+    if release["component"] != "android-build-kit/1":
+        raise ValueError("wrong release")
+    files = {p.relative_to(root).as_posix(): p for p in root.rglob("*")
+             if p.is_file() and p != root / "release.json"}
+    if files.keys() != release["files"].keys() or any(
+            p.resolve() != p or hashlib.sha256(p.read_bytes()).hexdigest() != release["files"][k]
+            for k, p in files.items()):
+        raise ValueError("incomplete distribution")
+
+
+if __name__ == "__main__":
+    if not sys.flags.isolated:
+        os.execv(sys.executable, [sys.executable, "-I", "-B", *sys.argv])
+    root = Path(__file__).resolve().parent
+    sys.dont_write_bytecode = True
+    try:
+        check(root)
+    except (ValueError, OSError, KeyError, TypeError, AttributeError):
+        sys.exit("COVERAGE_KIT Coverage kit integrity check failed. Obtain a verified release from the provider.")
+    sys.path.insert(0, str(root / "build_tool"))
+    from coverage_android.__main__ import main
+    main()

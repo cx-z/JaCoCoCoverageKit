@@ -2,7 +2,7 @@
 
 Build `installDist` with the validated Gradle/JDK. Dependency versions and SHA-256
 verification metadata are committed source inputs. `ClassInventory` derives
-class IDs/probe counts from original bytes for the build tool.
+class IDs/probe counts from original bytes for inventory checks. The provider builds the packager with the separate inventory Gradle project and its own installation manifest. No service installDist is a packaging input.
 
 `platform.coverage.SameBuildReport classes output exec...` validates every exec
 independently against all originals before OR merging. It writes merged.exec,
@@ -37,7 +37,7 @@ dependency or class-name rule selects this patch.
 `prepareEngineProfile` reproducibly builds the derivative without modifying the
 dependency cache. The original Jar is retained under `upstream/`, outside the
 installed `lib/` classpath. The derivative contains a provenance marker; the
-server and build producer verify its exact bytes and installation/source manifest.
+server and build producer verify the same core bytes against independent installation/source manifests.
 The opt-in Gradle integration uses the same core and pinned ASM jars for AGP's
 native JaCoCo instrumenter. Build-chain proof and analysis result identity retain
 the engine profile and its SHA. The device agent/runtime remain upstream 0.8.16.

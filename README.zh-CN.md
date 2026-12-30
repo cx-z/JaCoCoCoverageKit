@@ -8,9 +8,9 @@
 
 主要面向 Kotlin 应用，也兼容 Java，适用于内部调试包的真机测试与人工测试。SDK 保存运行证据并由用户主动上传，服务端负责增量覆盖率与报告；本仓库提供配套的 JaCoCo 分析工具。
 
-SDK 版本为 **0.1.2**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
+SDK 版本为 **0.1.3**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
 
-AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.2 的源码范围协议与兼容要求见[变更记录](CHANGELOG.md)，跨启动合并仍保持关闭。
+独立构建包、AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.3 的打包方式与兼容要求见[变更记录](CHANGELOG.md)，跨启动合并仍保持关闭。
 
 ## 与 Hub 和服务端的关系
 
@@ -51,7 +51,7 @@ SDK 不计算 MR diff 或历史覆盖继承。服务端按已登记项目选择�
 3. 构建独立 runtime AAR 和 helper 安装目录，并在服务端配置有效的 Android 分析引擎。安装缺失或身份校验失败时，应明确显示不可用。
 4. 在 Web `/cycles/` 提交已登记项目的 MR，取得 `cycle_id`。
 
-构建工具复用服务端 Python 分析与校验模块，可用 `COVERAGE_SERVER_ROOT` 指定 CodeCoverageServer 源码位置。服务端可用 `COVERAGE_ANDROID_SDK_ROOT` 指定本 SDK 源码位置。两者的相对配置分别以配置所属仓库根目录为基准；也支持绝对路径，无需依赖特定父目录名称。
+打包机使用提供方发行的 [独立构建组件](build_tool/README.md) 和业务工程。macOS 与 Linux 使用各自系统和架构的工具链。服务端单独配置分析 helper。
 
 用于真实浏览器验证的 `COVERAGE_EXTENSION_ROOT` 相对本 SDK 仓库根目录解析。宿主 App 不需要打包服务端或插件源码。服务端所需 JDK、helper 来源材料及安装身份要求见 helper 文档与 [Android 协议](https://github.com/cx-z/CodeCoverageServer/blob/main/docs/android_protocol.md)。
 
@@ -67,7 +67,7 @@ JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p helper installDis
 预期产物：
 
 - `runtime/build/outputs/aar/coverage-runtime-debug.aar`：供 `coverage_android prepare/build` 使用。
-- `helper/build/install/android-coverage-helper/`：包含 `engine.json`、锁定的 Jar 和上游来源的 helper 安装目录，作为构建工具的 `--helper` 参数。
+- `helper/build/install/android-coverage-helper/` 仅供服务及提供方验证使用。
 
 helper 构建会核对依赖与引擎身份；不要修改依赖摘要或生成清单来绕过不匹配。按 [helper 文档](helper/README.md) 保留源码与安装材料，在注册真实 Build 前配置并验证服务端的匹配安装。产出这些文件不等于发布 AAR、部署服务或验证宿主 APK。
 

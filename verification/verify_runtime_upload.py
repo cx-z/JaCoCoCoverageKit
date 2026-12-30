@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT), str(SDK_ROOT / 'build_tool')]
 from coverage_android.transport import PackagingClient
 from coverage_android.identity import durable_json

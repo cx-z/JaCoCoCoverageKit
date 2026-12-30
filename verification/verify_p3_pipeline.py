@@ -25,7 +25,7 @@ def run(args):
     subprocess.run(['git','-C',str(source),'add','.'],check=True)
     subprocess.run(['git','-C',str(source),'-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','-qm','A graph fixture'],check=True)
     output=root/'pipeline'
-    command=[sys.executable,str(SDK_ROOT / 'verification/serve_host_pipeline.py'),'--output',str(output),'--repository',str(source),
+    command=[sys.executable,str(SDK_ROOT / 'verification/serve_host_pipeline.py'),'--kit',str(args.kit.resolve()),'--output',str(output),'--repository',str(source),
         '--target-ref',base,'--variant','primaryDebug','--application-id','coverage.fixture.p2','--version-name','1','--version-code','1',
         '--jdk',str(args.java.parent.parent),'--gradle',str(args.gradle),'--apksigner',str(args.apksigner),'--serve-seconds','3600']
     with (root/'server.log').open('wb') as log:
@@ -36,7 +36,7 @@ def run(args):
                 if process.poll() is not None:raise AssertionError('isolated build/service failed; inspect private server.log')
                 if time.monotonic()>end:raise AssertionError('APK build readiness timeout')
                 time.sleep(.2)
-            verify(argparse.Namespace(output=output,java=args.java,gradle=args.gradle,apksigner=args.apksigner))
+            verify(argparse.Namespace(kit=args.kit.resolve(),output=output,java=args.java,gradle=args.gradle,apksigner=args.apksigner))
             from verify_p3_projection import verify as projection
             projection(output)
             print('P3 pipeline and projection checks complete; browser fixture inputs ready.',flush=True)
@@ -50,4 +50,5 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--java',type=Path,required=True);p.add_argument('--gradle',type=Path,required=True);p.add_argument('--apksigner',type=Path,required=True)
+    p.add_argument('--kit',type=Path,required=True)
     run(p.parse_args())

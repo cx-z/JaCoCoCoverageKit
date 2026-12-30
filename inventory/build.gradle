@@ -1,0 +1,35 @@
+plugins { id 'java' }
+
+dependencies { implementation 'org.jacoco:org.jacoco.core:0.8.16' }
+dependencyLocking { lockAllConfigurations() }
+
+// Two shared source inputs only. No report project, report installation or report lock.
+sourceSets.main.java {
+    srcDirs = ['../helper/src/main/java']
+    include 'platform/coverage/ClassInventory.java', 'platform/coverage/EngineBudgetPatch.java'
+}
+tasks.named('jar') {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    exclude 'platform/coverage/EngineBudgetPatch*.class'
+}
+tasks.register('derive', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'platform.coverage.EngineBudgetPatch'
+    def profile = new groovy.json.JsonSlurper().parse(file('../helper/engine-profile.json'))
+    def output = layout.buildDirectory.file(profile.patched_core_filename)
+    outputs.file(output)
+    doFirst {
+        def upstream = configurations.runtimeClasspath.files.find { it.name == 'org.jacoco.core-0.8.16.jar' }
+        args upstream.absolutePath, output.get().asFile.absolutePath
+    }
+}
+tasks.register('stage', Sync) {
+    dependsOn derive, jar
+    into layout.buildDirectory.dir('stage')
+    from(configurations.runtimeClasspath) { include 'org.jacoco.core-*.jar'; into 'upstream' }
+    from(configurations.runtimeClasspath) { include 'asm*.jar'; into 'lib' }
+    from(tasks.named('derive')) { into 'lib' }
+    from(tasks.named('jar')) { into 'lib' }
+}

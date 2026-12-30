@@ -18,9 +18,9 @@ import uuid
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
-from coverage_android.__main__ import prepare,build,finalize,register
+import subprocess
 from coverage_android.identity import git,durable_json
 from ioscoverage.projects import ProjectRegistry
 from ioscoverage.runtime import RuntimePaths
@@ -82,19 +82,22 @@ def run(args):
             os.environ['COVERAGE_RUN_UPLOAD_TOKEN'] = 'fixture-run'
             os.environ['JAVA_HOME'] = str(args.jdk.resolve())
             work = args.output / 'work'
+            def gate(*command):
+                subprocess.run([str(args.kit.resolve()/'coverage-debug'), '--work', str(work), *map(str, command)],
+                               check=True)
             if not args.resume:
                 print('Preparing fixed host source identity',flush=True)
-                prepare(argparse.Namespace(work=work,config=config))
+                gate('prepare', '--config', config)
                 print('Building selected host variant',flush=True)
-                build(argparse.Namespace(work=work,gradle=args.gradle,java=args.jdk / 'bin/java',helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
+                gate('build', '--gradle', args.gradle, '--java', args.jdk / 'bin/java')
             elif not (work / 'manifest.json').exists():
                 print('Resuming validation of frozen compiler/APK outputs',flush=True)
-                finalize(argparse.Namespace(work=work,java=args.jdk / 'bin/java',helper=SDK_ROOT / 'helper/build/install/android-coverage-helper'))
+                gate('finalize', '--java', args.jdk / 'bin/java')
             destination = args.output / 'distribution'
             if not args.serve_only:
                 print('Registering and GET/APK-verifying exact artifacts',flush=True)
                 destination = args.output / ('resume-distribution-'+uuid.uuid4().hex if destination.exists() else 'distribution')
-                register(argparse.Namespace(work=work,apksigner=args.apksigner,distribution=destination))
+                gate('register', '--apksigner', args.apksigner, '--distribution', destination)
             manifest = json.loads((work / 'manifest.json').read_bytes())
             durable_json(args.output / 'ready.json',dict(port=server.server_port,cycle_id=cycle_id,build_id=manifest['build_id'],apk=str(destination / 'app.apk')))
             print('Verified host distribution ready; isolated server waiting for explicit device upload',flush=True)
@@ -107,6 +110,7 @@ def run(args):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--kit",type=repository_path,required=True)
     p.add_argument('--output',type=repository_path,required=True)
     p.add_argument('--repository',type=repository_path,required=True)
     p.add_argument('--target-ref',required=True)

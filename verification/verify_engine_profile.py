@@ -9,7 +9,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build_tool"))
-from coverage_android.paths import SDK_ROOT, SERVER_ROOT, repository_path
+from companion_paths import SDK_ROOT, SERVER_ROOT, repository_path
 sys.path[:0] = [str(SERVER_ROOT),str(SDK_ROOT / 'build_tool')]
 from ioscoverage.analysis.android.toolchain import verify_helper
 from ioscoverage.storage.android_dex import defined_classes

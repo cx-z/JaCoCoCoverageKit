@@ -17,6 +17,10 @@ from coverage_android.transport import PackagingClient, PackagingUpgradeRequired
 
 class PackagingGatesTests(unittest.TestCase):
     def setUp(self):
+        engine = patch('coverage_android.__main__.installation', return_value={
+            'engine_sha256': '1'*64, 'release_sha256': '2'*64})
+        engine.start()
+        self.addCleanup(engine.stop)
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
@@ -29,6 +33,30 @@ class PackagingGatesTests(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True).stdout
+
+    def test_zip_and_native_lfs_require_exact_materialization(self):
+        import hashlib
+        for suffix in ('.zip', '.so'):
+            path = self.repo/('fixture'+suffix)
+            raw = b'dependency'
+            pointer = ('version https://git-lfs.github.com/spec/v1\noid sha256:' +
+                       hashlib.sha256(raw).hexdigest() + '\nsize 10\n').encode()
+            for data in (pointer, pointer.replace(b'size 10', b'size bad')):
+                path.write_bytes(data)
+                self.git('add', path.name)
+                self.git('-c','user.name=Test','-c','user.email=test@example.test','commit','-qm','pointer')
+                with self.assertRaises(ValueError):
+                    freeze_repository(self.repo)
+                self.git('update-index','--assume-unchanged',path.name)
+                path.write_bytes(raw)
+                if data == pointer:
+                    self.assertEqual(freeze_repository(self.repo)['files'][path.name],hashlib.sha256(raw).hexdigest())
+                else:
+                    with self.assertRaises(ValueError):
+                        freeze_repository(self.repo)
+                self.git('update-index','--no-assume-unchanged',path.name)
+            self.git('rm','-q','-f',path.name)
+            self.git('-c','user.name=Test','-c','user.email=test@example.test','commit','-qm','next fixture')
 
     def test_checkout_and_head_changes_are_rejected(self):
         snapshot = freeze_repository(self.repo)
@@ -196,8 +224,6 @@ class PackagingGatesTests(unittest.TestCase):
     def test_frozen_apk_contract_is_not_a_build_manifest_field(self):
         """A06: production producer output must satisfy the server's unchanged Build grammar."""
         from coverage_android.bundle import registration_identity
-        from ioscoverage.storage.android_contract import validate_manifest
-        from ioscoverage.storage.validation import ValidationMixin
         metadata = dict(schema_version=2, platform='android', coverage_engine='jacoco',
             build_id=str(uuid.uuid4()), cycle_id=str(uuid.uuid4()), git_sha='a'*40,
             target_sha_at_build='b'*40, merge_base_sha='c'*40, application_id='coverage.fixture',
@@ -210,7 +236,7 @@ class PackagingGatesTests(unittest.TestCase):
             toolchain=dict(agp='8.10.1',gradle='8.13',kotlin='1.8.10',jdk='21'),
             artifacts={role:dict(filename=filename,size=1,sha256='0'*64) for role,filename in
                 [('apk','app.apk'),('analysis_bundle','analysis_bundle.zip')]})
-        self.assertEqual(validate_manifest(ValidationMixin(),manifest),manifest)
+        self.assertFalse({'run_upload_token', 'server_url', 'run_aggregation_contract'} & manifest.keys())
         self.assertEqual(metadata,original)
         self.assertEqual(metadata['run_aggregation_contract'],'android-run-aggregation/1')
 

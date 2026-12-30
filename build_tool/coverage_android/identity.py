@@ -94,7 +94,14 @@ def freeze_repository(root):
             raw = path.read_bytes()
             hasher = hashlib.sha1 if len(oid) == 40 else hashlib.sha256
             if hasher(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != oid:
-                raise ValueError("checkout bytes differ from fixed Git blob")
+                # A clean native library checkout may contain materialized Git LFS
+                # bytes. Require the exact canonical pointer at the frozen tree.
+                pointer = ("version https://git-lfs.github.com/spec/v1\n"
+                           f"oid sha256:{digest(raw)}\nsize {len(raw)}\n").encode()
+                if path.suffix not in (".so", ".zip") or git(root, "cat-file", "blob", oid) != pointer:
+                    raise ValueError("checkout bytes differ from fixed Git blob")
+            elif path.suffix in (".so", ".zip") and raw.startswith(b"version https://git-lfs.github.com/spec/"):
+                raise ValueError("native dependency is an unmaterialized LFS pointer")
             files[relative] = digest(raw)
         elif mode == "120000":
             if not path.is_symlink():
@@ -133,3 +140,27 @@ def durable_json(path, value):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+class FrozenSources:
+    """Use only blobs already verified against the frozen commit and gitlinks."""
+
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
+
+    def is_regular_blob(self, commit, path):
+        return (commit == self.snapshot['commit'] and path in self.snapshot['files']
+                and not self.snapshot['files'][path].startswith('symlink:'))
+
+    def source_bytes(self, commit, path):
+        if not self.is_regular_blob(commit, path):
+            raise ValueError("unknown source")
+        raw = (Path(self.snapshot['root']) / path).read_bytes()
+        if digest(raw) != self.snapshot['files'][path]:
+            raise ValueError("source bytes changed")
+        return raw
+
+    def gitlink_commit(self, commit, path):
+        if commit != self.snapshot['commit']:
+            raise ValueError("wrong gitlink parent")
+        return self.snapshot['children'][path]['commit']

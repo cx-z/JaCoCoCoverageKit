@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.3
+
+- Package Coverage Debug with the standalone build kit. The build host needs
+  the business checkout, matching Android toolchain and configuration. The
+  report helper and server run separately.
+- Freeze the exact kit and Inventory installation for each build. Verify
+  original artifacts through registration, GET ready, APK identity and signing.
+  Resume interrupted distribution with the same immutable materials.
+- Preserve shared resource namespace origins and the existing manifest 2,
+  class/source indexes 2, build-chain 3 and source-scope 1 contracts. Use a
+  compatible CodeCoverageServer and follow its offline maintenance guide.
+- The runtime AAR is versioned 0.1.3. Collection and upload behavior are
+  unchanged. Cross-launch merging remains disabled.
+- macOS validated. Linux compatibility reviewed, pending a native Linux run.
+
 ## 0.1.2
 
 - Export fixed `android-source-scope/1` evidence using public Gradle/AGP APIs,

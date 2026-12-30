@@ -6,22 +6,49 @@ including source, generated inputs and precompiled artifacts. Read the tasks
 development status for the actual device/report gate; registration alone does
 not prove runtime acceptance.
 
-Run with `PYTHONPATH=build_tool python3 -m coverage_android` from this SDK
-repository root. Supply packaging and restricted Run credentials through
-`COVERAGE_PACKAGING_TOKEN` and `COVERAGE_RUN_UPLOAD_TOKEN`; never CLI arguments.
-The tokens must differ. Packaging credentials exist only in the HTTP client.
-The private context and generated APK asset contain only the restricted token.
-Keep the context outside the source checkout, never under a tracked directory.
+## One command from the provider kit
 
-For `build`, set `JAVA_HOME` to the validated host JDK directory on that command's
-environment as well as supplying `--java .../bin/java`. Gradle selects its JVM
-from `JAVA_HOME`; `--java` selects the helper executable. No global Java selection
-needs to change.
+Use the provider's unpacked `android-build-kit/1` on macOS or Linux. Keep the kit
+read-only and separate from private configuration, work and output. Its scripts,
+JARs and AAR are portable. Install Python 3.9+ (standard library), Git, JDK 21,
+Android SDK 35 and build-tools 35.0.0 for the machine's OS and CPU. Use the
+project Gradle 8.13 wrapper, AGP 8.10.1 and Kotlin 1.8.10. The ordinary Debug
+project must build with its normal dependencies and signing configuration.
+Include initialized gitlinks and materialized LFS .so and .zip dependencies. Use a
+clean checkout, with executable gradlew and a filesystem supporting hard links,
+atomic rename and directory fsync. Set JAVA_HOME and ANDROID_HOME locally.
+The service origin must be reachable from the packager and the phone. It may
+run on a different host and OS. No service checkout, data directory, analysis
+installation, Xcode, shell profile change or Python package installation is needed.
 
-Keep that process-local `JAVA_HOME` for `register` too: Android's `apksigner`
-launcher also selects Java from it. If signing verification fails after a valid
-registration, correct the tool environment and repeat `register` with the exact
-frozen artifacts; do not rebuild or rebind the registered Build.
+Supply distinct COVERAGE_PACKAGING_TOKEN and COVERAGE_RUN_UPLOAD_TOKEN through
+the CI secret environment. Only the restricted Run token enters the private
+context and APK. Keep the kit and credentials on a trusted build machine.
+Use absolute paths outside the kit and source checkout. Create the parent
+of the private output in advance. For each fresh Build choose a new work and
+distribution directory. The following runs the whole gate.
+
+```sh
+"$KIT/coverage-debug" --work "$WORK" package --config "$CONFIG" \
+  --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --distribution "$DIST"
+```
+
+The default executable is the business project's gradlew. An explicit
+`--gradle /absolute/path/to/gradle` selects the same pinned Gradle version.
+Only a zero exit and the published `$DIST/app.apk` with `verified.json` count
+as success. Ordinary Gradle builds do not use the opt-in scripts.
+
+If registration, GET or signing verification failed after manifest.json was
+frozen, keep the original private work tree. Retry without rebuilding, editing
+the server URL or supplying another config.
+
+```sh
+"$KIT/coverage-debug" --work "$WORK" package --resume \
+  --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --distribution "$DIST"
+```
+
+A new compile always needs a new work directory and Build. An incomplete kit
+or failed installation check goes to the provider. Do not edit its manifests.
 
 The prepare config has exactly these fields:
 
@@ -44,17 +71,37 @@ Select the complete variant name: standard `debug` and flavored names such as
 }
 ```
 
-Commands, in order:
+## Recovery
+
+| Diagnostic | Action |
+| --- | --- |
+| COVERAGE_KIT | The provider restores the original trusted kit. Keep that exact release for a staged build. |
+| COVERAGE_PREPARE, COVERAGE_GIT, COVERAGE_CYCLE | Check configuration, clean Git and LFS state, credentials, active round and checkout head. Use a fresh work path for a new prepare. |
+| COVERAGE_BUILD | After an interrupted Gradle invocation, create a new Build and work path. Keep the original attempt private. |
+| COVERAGE_FINALIZE | Preserve completed exports and the unchanged checkout. Retry `finalize --java "$JAVA_HOME/bin/java"` using the original kit, then `package --resume`. |
+| COVERAGE_MATERIAL, COVERAGE_APK | Check the original manifest, metadata and artifacts. Never patch or re-sign an APK. |
+| COVERAGE_POST, COVERAGE_GET_READY, COVERAGE_SIGNATURE, COVERAGE_DISTRIBUTION | Correct connectivity, signing tools or destination permissions and use `package --resume`. |
+| COVERAGE_CONTRACT | Follow the printed round or upgrade guidance. Preserve conflicting identities for operator review. |
+
+The registration socket timeout is 900 seconds to allow server validation of
+large APKs and bundles with tens of thousands of classes. Other requests use
+120 seconds. A timeout can occur after acceptance. Keep the original Build ID.
+Retries recheck POST and GET ready, metadata and signature. An existing private
+distribution is accepted only if its exact two regular files match the receipt
+and APK. A retry syncs both files, the directory and its parent again after an
+interrupted rename. A conflicting output is never reused.
+
+## Provider diagnostics
+
+For separate gates from an unpacked kit, run the corresponding subcommands in order.
 
 ```sh
-python3 -m coverage_android --work /private/context prepare --config /private/config.json
-python3 -m coverage_android --work /private/context build --gradle /absolute/gradle --java /absolute/jdk/bin/java --helper /absolute/helper/install/android-coverage-helper
-python3 -m coverage_android --work /private/context register --apksigner /absolute/build-tools/apksigner --distribution /private/new-distribution
+"$KIT/coverage-debug" --work "$WORK" prepare --config /private/config.json
+"$KIT/coverage-debug" --work "$WORK" build --gradle /absolute/gradle --java /absolute/jdk/bin/java
+"$KIT/coverage-debug" --work "$WORK" register --apksigner /absolute/build-tools/apksigner --distribution /private/new-distribution
 ```
 
-Build the standalone `../helper` with the validated Gradle/JDK before use. Its
-dependency lock and SHA-256 verification metadata are versioned. Build the standalone `../runtime` AAR before prepare as well. Build contexts
-are single-use; retry registration with the same immutable products, or prepare
+Build contexts are single-use; retry registration with the same immutable products, or prepare
 a new identity to rebuild. Source changes require a new clean fixed commit;
 the tool does not commit, stage, stash, switch refs, or hide modifications.
 
@@ -91,20 +138,21 @@ Registration checks artifact bytes, POST receipt, GET manifest, APK metadata and
 APK signature before publishing a private directory with `app.apk` and
 `verified.json`. A raw build-directory APK is not a verified distribution.
 
-Tests: `PYTHONPATH=android_sdk/build_tool python3 -m unittest discover -s android_sdk/build_tool/tests -q`.
+Provider tests run from the SDK root with `PYTHONPATH=build_tool python3 -m unittest discover -s build_tool/tests -q`.
 Real HTTP verification: `../verification/verify_build_registration.py` consumes a
 fresh disposable fixture context without repacking its APK.
 
-`finalize --java ... --helper ...` may resume only post-build validation of frozen
+`finalize --java ...` may resume only post-build validation of frozen
 outputs after a validation interruption. It rechecks plugin/AAR/source/compiler
 identities and never recompiles under an old Build ID. Exact existing artifact
 bytes may be recovered; conflicts stop distribution. A rebuild requires prepare.
 
 Variant selection is a build-context input, not an SDK flavor switch. The
 opt-in plugin uses the common SHA-pinned `jacoco-0.8.16-asm-bounds-v1` derived
-core described in `../helper/README.md` for AGP native instrumentation. The same
-verified helper installation performs class inventory and server analysis.
-Prepare binds the profile; build/export/finalize verify the installation manifest
+core described in `../helper/README.md` for AGP native instrumentation. The build-only installation runs ClassInventory and verifies only the inventory,
+profile and instrumentation dependencies. The service owns its report installation.
+Prepare binds the profile and exact engine.json and release.json digests.
+Build/export/finalize verify the installation manifest
 SHA and record it in build-chain plugin proof. Replacing an engine requires a
 new context/Build, never rebinding an old APK. No module exclusion or selective
 instrumentation fallback hides a resource-limit failure. Consumer acceptance
@@ -115,11 +163,30 @@ results and remaining limits are recorded in the task development status.
 `coverage_android` resolves relative CLI filesystem arguments and the prepare
 configuration's `repository` against this SDK Git repository root, regardless of
 cwd or the config file's location. Absolute operator paths remain supported.
-`coverage_android.paths` owns `SDK_ROOT`, `COVERAGE_SERVER_ROOT` (default
-`../server`) and `COVERAGE_EXTENSION_ROOT`. Verification scripts and the server-kit
-packager use the same owner. Server-side relative configuration uses the server
-repository instead. Build contexts still freeze the actual resolved source and
-artifact identity; a checkout move during a prepared Build requires a new context.
+Only provider verification tools use `companion_paths.py` to locate service and
+extension sources. Relative SDK paths are anchored to the distribution root.
+Keep a prepared checkout fixed through finalization. Registration retries check
+the frozen material itself and do not require the original checkout.
+
+## Provider release
+
+Run `python3 build_tool/release.py --gradle "$GRADLE" --output "$KIT"`
+from this SDK checkout with the pinned JDK and Android toolchain. Publish
+the entire new directory with executable permissions and its release.json
+SHA-256 over a trusted channel. Do not place work, configuration or additional
+files in it. The provider checks that SHA before delivery. The launcher checks
+the file set and bytes on each invocation. Its local manifest detects damage,
+not replacement of the entire distribution by an attacker.
+
+`inventory/` is an independent Gradle project with its own lock and verification
+metadata. It compiles only the two named Java inputs, retains upstream lineage
+outside lib, and publishes ClassInventory, derived core and three ASM JARs.
+The service helper retains its own installDist. No report, history, ASM-analysis
+or service Python modules are shipped to a packager. Keep release metadata
+and source provenance for each Build. The same profile ID does not imply an
+identical engine.json. `build_tool/android_materials` owns the standalone
+standard-library contract release. Update the service pin with its provider
+script and run the cross-repository checks documented in verification.
 
 ## Ended MR rounds
 
@@ -167,10 +234,10 @@ produce explicit limitations instead of authorizing negative classification.
 To export only a fixed head, use a clean trusted checkout and private work path:
 
 ```sh
-PYTHONPATH=build_tool python3 -m coverage_android --work /private/scope export_scope \
+"$KIT/coverage-debug" --work /private/scope export_scope \
   --repository /absolute/app --app-project :app --variant debug \
   --git-sha <full-commit> --gradle /absolute/gradle
-PYTHONPATH=build_tool python3 -m coverage_android --work /private/scope submit_scope \
+"$KIT/coverage-debug" --work /private/scope submit_scope \
   --server-url https://coverage.example.test --cycle-id <cycle-uuid>
 ```
 
@@ -179,3 +246,22 @@ it does not register a Build, change head, create a Run or schedule analysis.
 A future head requires its own fixed model. App/test shared roots remain App;
 thirdparty/debug/generated/Test names never authorize exclusion. Protocol and
 offline migration are documented by the server's `docs/android_measurability.md`.
+
+
+## Provider acceptance
+
+Verify the source release from the same SDK checkout used to stage it. Keep
+the trusted release digest outside the kit. Confirm the configured Gradle
+repositories or internal mirrors supply the pinned AGP and JaCoCo agent.
+
+```sh
+python3 verification/verify_build_kit.py "$KIT" "$SERVER/ioscoverage/android_materials"
+PYTHONPATH="build_tool:build_tool/tests:$SERVER" python3 -m unittest verification.test_material_contract -q
+python3 verification/verify_p3_pipeline.py --kit "$KIT" --output "$NEW_FIXTURE" \
+  --java "$JAVA_HOME/bin/java" --gradle "$GRADLE" --apksigner "$APKSIGNER"
+```
+
+The provider P3 fixture uses a fresh direct child of /private/tmp on macOS,
+an isolated report helper installation and the fixture JVM exec helper.
+Both APKs use the same absolute kit. Direct host and history verification also
+require `--kit`. These dependencies apply only to provider integration tests.

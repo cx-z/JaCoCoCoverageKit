@@ -6,9 +6,9 @@ JaCoCoCoverageKit is the Android runtime code coverage SDK, build tooling and Ja
 
 During real-device and manual QA testing, the SDK collects and persists JaCoCo exec data for explicit upload. [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) invokes the matching helper and owns coverage analysis, Git diff coverage, historical mapping and reports. Build the runtime AAR and helper from source; Release / R8, Native, multiple processes and dynamic code are unsupported.
 
-SDK version: **0.1.2**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
+SDK version: **0.1.3**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
 
-Download the AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.2 source-scope contract and compatibility requirements. Cross-launch merging remains disabled.
+Download the standalone build kit, AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.3 build kit and compatibility requirements. Cross-launch merging remains disabled.
 
 ## Relationship to Hub and the server
 
@@ -49,7 +49,7 @@ The SDK does not calculate MR diffs or historical inheritance. The server select
 3. Build the independent runtime AAR and helper installation, then configure a valid Android analysis engine on the server. Missing installations or failed identity checks must remain explicitly unavailable.
 4. Submit the registered project's MR in Web `/cycles/` to obtain a `cycle_id`.
 
-Build tools reuse server Python analysis and validation modules. Set `COVERAGE_SERVER_ROOT` to locate CodeCoverageServer source. The server can use `COVERAGE_ANDROID_SDK_ROOT` to locate this SDK source. Relative overrides resolve from their respective owning repository roots; absolute paths are also supported, without depending on a particular parent directory name.
+Use the [standalone provider kit](build_tool/README.md) for packaging on macOS or Linux. The analysis helper is installed separately on the service host.
 
 For real browser verification, `COVERAGE_EXTENSION_ROOT` resolves relative to this SDK repository root. Host apps do not package server or extension source. See the helper documentation and [Android protocol](https://github.com/cx-z/CodeCoverageServer/blob/main/docs/android_protocol.md) for server JDK, helper source materials, and installation identity requirements.
 
@@ -65,7 +65,7 @@ JAVA_HOME=/absolute/jdk-21 /absolute/gradle-8.13/bin/gradle -p helper installDis
 Expected outputs:
 
 - `runtime/build/outputs/aar/coverage-runtime-debug.aar`: consumed by `coverage_android prepare/build`.
-- `helper/build/install/android-coverage-helper/`: installed helper with `engine.json`, pinned jars and upstream lineage. Use this directory for the build tool's `--helper` argument.
+- `helper/build/install/android-coverage-helper/` is for the service and provider verification only.
 
 The helper build verifies locked dependency/profile identities. Do not edit dependency hashes or generated manifests to bypass a mismatch. Keep source and installation together as described in [helper documentation](helper/README.md), and configure/verify the matching installation on the server before registering a real Build. Producing these files does not publish an AAR, deploy a server or validate a host APK.
 

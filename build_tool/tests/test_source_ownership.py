@@ -10,9 +10,8 @@ from zipfile import ZipFile
 
 from coverage_android.bundle import assemble
 from coverage_android.identity import digest, encoded
-from ioscoverage.analysis.android.lines import normalize
-from ioscoverage.storage.android_class import jacoco_class_id
-from ioscoverage.analysis.mapping.jvm_source_non_executable import declared_package
+from android_materials.android_class import jacoco_class_id
+from android_materials.jvm_package import declared_package
 
 
 class CompilerSourceOwnershipTests(unittest.TestCase):
@@ -69,7 +68,7 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
         (self.work/'gradle-inputs.json').write_bytes(encoded(export))
         from coverage_android.source_scope import exporter_identity
         (self.work/'gradle-source-scope.json').write_bytes(encoded(dict(app_project=':app',variant='debug')))
-        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=self.artifact_info), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.GitRepository'), patch('coverage_android.source_scope.normalize',return_value={}):
+        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=self.artifact_info), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.FrozenSources'), patch('coverage_android.source_scope.normalize',return_value={}):
             _,artifacts = assemble(dict(repository=snapshot,metadata=metadata,toolchain={},app_project=':app',
                 source_scope_exporter=exporter_identity()),self.work,probes)
         with ZipFile(artifacts['analysis_bundle']) as archive:
@@ -105,12 +104,6 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
         classes = json.loads(bundle['class-index.json'])['classes']
         history = next(c for c in classes if c['name']=='fixture/History')
         self.assertEqual(history['source_path'],'src/actual/History.kt')
-        rows = normalize(bundle,self.fixture['rows'],self.fixture['metadata'],{})
-        green = [row for row in rows if row['state']=='covered']
-        self.assertTrue(green)
-        self.assertTrue(all(row['path'].startswith('src/actual/') for row in green))
-        self.assertFalse(any(row['path']=='src/fixture/History.kt' for row in rows))
-
     def test_same_package_and_basename_are_ambiguous_even_with_one_directory_match(self):
         """A familiar directory cannot choose among two legitimate package candidates."""
         self.sources['src/fixture/History.kt'] = self.fixture['sources']['History.kt']

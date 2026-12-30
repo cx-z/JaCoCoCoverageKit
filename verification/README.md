@@ -1,3 +1,19 @@
+## Standalone build verification
+
+Run from the SDK checkout using absolute provider paths. The host harness now
+requires `--kit "$KIT"` for its inventory. Its service installDist stays separate.
+
+```sh
+PYTHONPATH=build_tool python3 -m unittest discover -s build_tool/tests -q
+PYTHONPATH="build_tool:build_tool/tests:$SERVER" python3 -m unittest verification.test_material_contract -q
+python3 verification/verify_build_kit.py "$KIT" "$SERVER/ioscoverage/android_materials"
+```
+
+The first command needs no service source. The latter two are provider integration
+checks. A full acceptance also runs fresh builds on clean repositories, compares
+class/source/DEX and transform evidence, replays uploads and reads completion
+through the report API. A packaging test cannot establish device behavior.
+
 # Android registration and device verification
 
 ## Console regression checks
@@ -366,3 +382,9 @@ created by that invocation are removed. A report validation wait timeout remains
 a timeout even if the production analysis later finishes; a subsequent read of a
 completed immutable report is a separately recorded verification, never a reason
 to increase the production helper's heap/CPU/time limits.
+
+Use `python3 verification/compare_build_materials.py OLD.zip NEW.zip` for trusted
+provider fixtures at the same commit and variant. It checks class rows, source
+files, generated outputs, compiler/packaged transitions, DEX rules, modules and
+scope facts. Review installation, exporter, plugin, artifact and task input hashes
+separately. These are genuine observations and may change across builds.
