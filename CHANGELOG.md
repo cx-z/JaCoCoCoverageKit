@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.2
+
+- Export fixed `android-source-scope/1` evidence using public Gradle/AGP APIs,
+  including effective App source roots, separate non-App components, source
+  identities and explicit completeness limits. Observed compiler inputs remain
+  distinct from component-model facts.
+- Include source-scope evidence in build-chain schema 3. Prepare requires the
+  matching server capability before creating a context; registration rechecks
+  compatibility before uploading new-format artifacts. Deploy compatible
+  CodeCoverageServer source first. Exact replay of registered old artifacts
+  remains supported; never patch an existing APK or Build identity.
+- Add fixed-head model-only export and restricted submission commands for MR
+  classification without building an APK or running tests. The server validates
+  evidence; it does not run Gradle. Submission does not create a Build or Run,
+  advance the Cycle head or schedule analysis.
+- Preserve App/test shared roots and App-remapped sources. Directory or file
+  names such as thirdparty, debug, generated or Test do not authorize exclusion.
+  Generated-source provider dependencies precede model reads.
+
+The runtime AAR is versioned 0.1.2 with unchanged collection/upload behavior.
+Cross-launch merging remains disabled; all 0.1.1 runtime scope and device
+acceptance limits still apply. This release does not enable Release/R8, native,
+secondary-process or dynamic-code coverage. The distribution contains the AAR,
+source archive and SHA-256 checksums, without host APKs or private runtime data.
+
 ## 0.1.1
 
 - Limit queue recovery, counts, upload and local retirement to the current package

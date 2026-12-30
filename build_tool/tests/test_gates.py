@@ -12,7 +12,7 @@ import uuid
 
 from coverage_android.identity import freeze_repository, verify_repository, durable_json, durable_copy
 from coverage_android.__main__ import prepare, register, verify_frozen_contract
-from coverage_android.transport import PackagingClient
+from coverage_android.transport import PackagingClient, PackagingUpgradeRequired
 
 
 class PackagingGatesTests(unittest.TestCase):
@@ -90,12 +90,12 @@ class PackagingGatesTests(unittest.TestCase):
                 prepare(args)
         with patch.dict(os.environ, COVERAGE_PACKAGING_TOKEN="packaging", COVERAGE_RUN_UPLOAD_TOKEN="run"), patch("coverage_android.__main__.client") as factory:
             transport = factory.return_value
-            transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2))),
+            transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2,source_scope_contract="android-source-scope/1"))),
                                               dict(cycle=dict(head_sha="0"*40,status="active"))]
             with self.assertRaises(ValueError):
                 prepare(args)
             self.assertFalse(args.work.exists())
-            transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2))),
+            transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2,source_scope_contract="android-source-scope/1"))),
                 dict(cycle=dict(head_sha=self.git("rev-parse","HEAD").decode().strip(),status="active",round_confirmation="frozen-new-round"))]
             prepare(args)
             self.assertNotIn(b"packaging", (args.work / "context.json").read_bytes())
@@ -103,6 +103,22 @@ class PackagingGatesTests(unittest.TestCase):
             self.assertNotIn("round_confirmation",json.loads((args.work/"metadata.json").read_bytes()))
             with self.assertRaises(FileExistsError):
                 args.work.mkdir(exist_ok=False)
+
+    def test_old_server_is_rejected_before_creating_context(self):
+        config = dict(repository=str(self.repo), server_url="http://localhost:1", cycle_id=str(uuid.uuid4()),
+            target_ref="HEAD", app_project=":app", variant="debug", application_id="coverage.fixture",
+            version_name="1", version_code=1, toolchain=dict(agp="8.10.1",gradle="8.13",kotlin="1.8.10",jdk="21"))
+        config_path = self.root / "config.json"
+        config_path.write_text(json.dumps(config))
+        for contract in (None, "unknown"):
+            args = argparse.Namespace(config=config_path, work=self.root / "unsupported-work")
+            capability = dict(registration=True, build_schema=2)
+            if contract is not None: capability["source_scope_contract"] = contract
+            with patch.dict(os.environ, COVERAGE_PACKAGING_TOKEN="packaging", COVERAGE_RUN_UPLOAD_TOKEN="run"), patch("coverage_android.__main__.client") as factory:
+                factory.return_value.request.return_value = dict(platforms=dict(android=capability))
+                with self.assertRaises(PackagingUpgradeRequired): prepare(args)
+                self.assertFalse(args.work.exists())
+                self.assertEqual(factory.return_value.request.call_count, 1)
 
     def test_endpoint_cannot_redirect_credentials_via_url_fields(self):
         for url in ("http://user:password@host", "https://host/path", "https://host?token=x", "file:///tmp/test"):
@@ -130,7 +146,7 @@ class PackagingGatesTests(unittest.TestCase):
                 config_path.write_text(json.dumps(config))
                 args = argparse.Namespace(config=config_path,work=self.root/('variant-work-'+str(index)))
                 transport = factory.return_value
-                transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2))),
+                transport.request.side_effect = [dict(platforms=dict(android=dict(registration=True,build_schema=2,source_scope_contract="android-source-scope/1"))),
                     dict(cycle=dict(head_sha=self.git('rev-parse','HEAD').decode().strip(),status='active'))]
                 if variant in ('debug','primaryDebug'):
                     prepare(args)
@@ -158,7 +174,7 @@ class PackagingGatesTests(unittest.TestCase):
         for index, contract in enumerate((None, 'unknown', 'android-run-aggregation/1')):
             with patch('coverage_android.__main__.SDK', sdk), patch.dict(os.environ,
                     COVERAGE_PACKAGING_TOKEN='packaging', COVERAGE_RUN_UPLOAD_TOKEN='run'), patch('coverage_android.__main__.client') as factory:
-                capability = dict(registration=True, build_schema=2)
+                capability = dict(registration=True, build_schema=2, source_scope_contract="android-source-scope/1")
                 if contract is not None: capability['run_aggregation_contract'] = contract
                 factory.return_value.request.side_effect = [dict(platforms=dict(android=capability)),
                     dict(cycle=dict(head_sha=self.git('rev-parse', 'HEAD').decode().strip(), status='active'))]

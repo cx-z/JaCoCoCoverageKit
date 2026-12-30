@@ -9,6 +9,10 @@ from urllib.parse import urlsplit
 from .identity import encoded
 
 
+class PackagingUpgradeRequired(ValueError):
+    """Carries only a fixed public protocol-upgrade diagnostic."""
+
+
 class PackagingClient:
     """One endpoint and credential owner, never serialized into build inputs."""
 
@@ -32,6 +36,11 @@ class PackagingClient:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
             raw = response.read(16 * 1024 * 1024 + 1)
+            if response.status not in (200,201):
+                try:code=json.loads(raw).get('error')
+                except (ValueError,AttributeError):code=None
+                if code=='android_source_scope_required':
+                    raise PackagingUpgradeRequired('This new Build requires source-scope evidence; upgrade Android build tools and prepare a fresh Build. Existing registered artifacts remain unchanged.')
             if response.status == 409:
                 try:
                     code=json.loads(raw).get('error')

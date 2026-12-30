@@ -8,9 +8,9 @@
 
 主要面向 Kotlin 应用，也兼容 Java，适用于内部调试包的真机测试与人工测试。SDK 保存运行证据并由用户主动上传，服务端负责增量覆盖率与报告；本仓库提供配套的 JaCoCo 分析工具。
 
-SDK 版本为 **0.1.1**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
+SDK 版本为 **0.1.2**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
 
-AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.1 的范围及合并关闭门禁见[变更记录](CHANGELOG.md)。
+AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.2 的源码范围协议与兼容要求见[变更记录](CHANGELOG.md)，跨启动合并仍保持关闭。
 
 ## 与 Hub 和服务端的关系
 

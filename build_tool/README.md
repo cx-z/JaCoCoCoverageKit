@@ -144,3 +144,33 @@ validation of its internal memory guard and uses original gzip. Capability metad
 expands the SDK budget, and future policy changes require their own acceptance. Ordinary Debug/Release injection boundaries
 are unchanged. Registration still retains real APK/bundle inputs and no source
 Run declaration authorizes server deletion.
+
+## Fixed source-scope evidence
+
+New prepare requires the server capability `source_scope_contract` to equal
+`android-source-scope/1`. Deploy and verify the compatible server first; old
+servers reject before a new context is created. Build/finalize require that
+frozen contract, and new-format register rechecks before artifact upload. Old
+registered artifacts can still be exactly replayed; never patch an old APK.
+
+The public AGP exporter records effective App JVM/assets/resources/res roots and
+separate non-App JVM components. Necessary generated-source dependencies precede
+provider reads. It never runs tests or builds an APK for scope-only export.
+Actual observed compiler inputs remain separate. Unknown/dynamic source sets
+produce explicit limitations instead of authorizing negative classification.
+
+To export only a fixed head, use a clean trusted checkout and private work path:
+
+```sh
+PYTHONPATH=build_tool python3 -m coverage_android --work /private/scope export_scope \
+  --repository /absolute/app --app-project :app --variant debug \
+  --git-sha <full-commit> --gradle /absolute/gradle
+PYTHONPATH=build_tool python3 -m coverage_android --work /private/scope submit_scope \
+  --server-url https://coverage.example.test --cycle-id <cycle-uuid>
+```
+
+Supply `COVERAGE_PACKAGING_TOKEN` privately. Submission adds validated scope only;
+it does not register a Build, change head, create a Run or schedule analysis.
+A future head requires its own fixed model. App/test shared roots remain App;
+thirdparty/debug/generated/Test names never authorize exclusion. Protocol and
+offline migration are documented by the server's `docs/android_measurability.md`.

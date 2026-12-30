@@ -264,7 +264,17 @@ def assemble(context, work, probe_records):
     entries["source-index.json"] = encoded(dict(schema_version=2, roots=sorted(roots.values(), key=lambda r:r["source_root_id"]),
                                                 files=sorted(sources.values(), key=lambda r:(r["source_root_id"],r["path"]))))
     entries["class-index.json"] = encoded(dict(schema_version=2, classes=classes))
-    entries["build-chain.json"] = encoded(dict(schema_version=2, pipeline=pipeline,build_id=metadata["build_id"], variant=metadata["variant"],
+    from .source_scope import normalize, exporter_identity
+    if context.get('source_scope_exporter') != exporter_identity():
+        raise ValueError('scope exporter changed or requires a fresh prepare')
+    model = json.loads((work/'gradle-source-scope.json').read_bytes())
+    if model['app_project'] != context['app_project'] or model['variant'] != metadata['variant']:
+        raise ValueError('scope export belongs to another target')
+    entries['source-scope.json'] = encoded(normalize(model, context['repository'],
+        source_index=json.loads(entries['source-index.json']),
+        root_ids={snapshot['root']:bind_root(snapshot,link) for snapshot,link in snapshots}))
+    entries["build-chain.json"] = encoded(dict(schema_version=3, pipeline=pipeline,build_id=metadata["build_id"], variant=metadata["variant"],
+        source_scope_sha256=digest(entries['source-scope.json']),
         modules=sorted({c["module_id"] for c in classes}), source_before_sha256=digest(entries["source-index.json"]),
         source_after_sha256=digest(entries["source-index.json"]), transforms=transforms, dex_generated=generated,
         instrumentation_exclusions={c["name"]: reason for c in classes for reason in [exclusion_reason(c["name"],"8.10.1")] if reason}))

@@ -6,9 +6,9 @@ JaCoCoCoverageKit is the Android runtime code coverage SDK, build tooling and Ja
 
 During real-device and manual QA testing, the SDK collects and persists JaCoCo exec data for explicit upload. [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) invokes the matching helper and owns coverage analysis, Git diff coverage, historical mapping and reports. Build the runtime AAR and helper from source; Release / R8, Native, multiple processes and dynamic code are unsupported.
 
-SDK version: **0.1.1**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
+SDK version: **0.1.2**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
 
-Download the AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.1 scope and disabled merge gate.
+Download the AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.2 source-scope contract and compatibility requirements. Cross-launch merging remains disabled.
 
 ## Relationship to Hub and the server
 

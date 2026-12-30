@@ -1,6 +1,6 @@
 # Android runtime AAR
 
-SDK version: **0.1.1**. Cross-launch merging is currently disabled by the SDK acceptance gate pending renewed device validation of the internal memory guard. Raw gzip remains available even with the exact frozen package contract. Publication and deployment remain separate.
+SDK version: **0.1.2**. This release updates build-side source-scope evidence; runtime collection and upload behavior are unchanged. Cross-launch merging is currently disabled by the SDK acceptance gate pending renewed device validation of the internal memory guard. Raw gzip remains available even with the exact frozen package contract. Publication and deployment remain separate.
 
 This independent Android library is not the P0 synchronous snapshot exporter.
 It builds using the validated AGP 8.10.1, JDK 21 and SDK 35. It is built locally as an independent AAR; remote publication/deployment is separate.

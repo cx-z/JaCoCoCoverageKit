@@ -1,0 +1,150 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Scope-only export. Public source providers may require source generators, but
+// no APK, test, instrumentation or SDK task is added by this script.
+def requestFile = new File(System.getProperty('coverage.scope.request') ?: '')
+if (!requestFile.isFile()) throw new GradleException('A private coverage.scope.request is required')
+def request = new JsonSlurper().parse(requestFile)
+def androidVariants = Collections.synchronizedList([])
+def jvmProjects = Collections.synchronizedList([])
+
+gradle.beforeProject { p ->
+    ['com.android.application', 'com.android.library'].each { plugin ->
+        p.plugins.withId(plugin) {
+            p.extensions.getByName('androidComponents').onVariants(
+                p.extensions.getByName('androidComponents').selector().all()) { variant ->
+                androidVariants.add([project:p, variant:variant])
+            }
+        }
+    }
+    p.plugins.withId('java') { jvmProjects.add(p) }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def selectedSourceProviders = {
+        def app = androidVariants.find {
+            it.project.path == request.app_project && it.variant.name == request.variant
+        }
+        if (app == null) throw new GradleException('Scope target variant is unavailable')
+        def selected = app.variant.runtimeConfiguration.incoming.resolutionResult.allComponents.findAll {
+            it.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier
+        }.collectEntries { [(it.id.projectPath):it] }
+        androidVariants.findAll { candidate ->
+            if (candidate.project.path == app.project.path) return candidate.variant.name == app.variant.name
+            def component = selected[candidate.project.path]
+            component != null && component.variants.any { resolved ->
+                def attrs = resolved.attributes.keySet().collectEntries { [(it.name):resolved.attributes.getAttribute(it).toString()] }
+                attrs['org.gradle.usage'] == 'java-runtime' &&
+                    attrs['com.android.build.api.attributes.BuildTypeAttr'] == candidate.variant.buildType &&
+                    candidate.variant.productFlavors.every { pair -> attrs['com.android.build.api.attributes.ProductFlavor:'+pair.first] == pair.second }
+            }
+        }.collectMany { entry ->
+            ['java','kotlin','assets','resources','res'].collect { entry.variant.sources."${it}"?.all }.findAll { it != null }
+        }
+    }
+    root.tasks.register('coverageScopeExport') {
+        inputs.files { selectedSourceProviders() }
+        doLast {
+            def selected = androidVariants.findAll {
+                it.project.path == request.app_project && it.variant.name == request.variant
+            }
+            if (selected.size() != 1) throw new GradleException('Scope target variant is unavailable or ambiguous')
+            def app = selected.first()
+            def components = app.variant.runtimeConfiguration.incoming.resolutionResult.allComponents.findAll {
+                it.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier
+            }
+            def selectedModules = components.collect { it.id.projectPath }.toSet()
+            selectedModules.add(app.project.path)
+            def selectedVariants = [(app.project.path):app.variant.name]
+            androidVariants.groupBy { it.project.path }.each { module, available ->
+                if (!selectedModules.contains(module) || module == app.project.path) return
+                def component = components.find { it.id.projectPath == module }
+                def runtimeVariants = component.variants.findAll { resolved ->
+                    resolved.attributes.keySet().any { it.name == 'org.gradle.usage' && resolved.attributes.getAttribute(it).toString() == 'java-runtime' }
+                }
+                def matching = available.findAll { candidate ->
+                    runtimeVariants.any { resolved ->
+                        def attrs = resolved.attributes.keySet().collectEntries { [(it.name):resolved.attributes.getAttribute(it).toString()] }
+                        attrs['com.android.build.api.attributes.BuildTypeAttr'] == candidate.variant.buildType &&
+                            candidate.variant.productFlavors.every { pair -> attrs['com.android.build.api.attributes.ProductFlavor:'+pair.first] == pair.second }
+                    }
+                }
+                if (matching.size() != 1) throw new GradleException('Scope dependency variant is ambiguous: '+module)
+                selectedVariants[module] = matching.first().variant.name
+            }
+            def records = []
+            def limitations = []
+            def sourceGroups = { component, full ->
+                def groups = []
+                // Non-App facts are a positive JVM file inventory, not a claim
+                // that every test resource was enumerated. App roots additionally
+                // protect packaged assets/resources (for example WebView JS).
+                (full ? ['java', 'kotlin', 'assets', 'resources', 'res'] : ['java','kotlin']).each { language ->
+                    def directories = component.sources."${language}"
+                    if (directories != null) {
+                        groups.add([name:(full ? 'effective-' : 'static-')+language,
+                            roots:(full ? directories.all : directories.static).get().flatten().collect { it.asFile.absolutePath }.sort().unique()])
+                    }
+                }
+                groups
+            }
+            androidVariants.each { entry ->
+                def p = entry.project
+                def variant = entry.variant
+                def role = selectedVariants[p.path] == variant.name ? 'app_source' : 'other_variant'
+                def record = { component, componentRole ->
+                    records.add([module_id:p.path, directory:p.projectDir.absolutePath,
+                        build_directory:p.layout.buildDirectory.get().asFile.absolutePath,
+                        name:component.name, variant:variant.name, role:componentRole,
+                        source_sets:sourceGroups(component, componentRole == 'app_source')])
+                }
+                record(variant, role)
+                def loader = p.plugins.findPlugin('com.android.application')?.class?.classLoader ?:
+                    p.plugins.findPlugin('com.android.library').class.classLoader
+                def androidTest = loader.loadClass('com.android.build.api.variant.AndroidTest')
+                def unitTest = loader.loadClass('com.android.build.api.component.UnitTest')
+                variant.nestedComponents.each { nested ->
+                    if (androidTest.isInstance(nested)) record(nested, 'instrumentation_test')
+                    else if (unitTest.isInstance(nested)) record(nested, 'unit_test')
+                    else limitations.add('unsupported_nested_component:'+p.path+':'+nested.name)
+                }
+                // These files are referenced by the actual variant model, not
+                // inferred from a .pro/.properties/.kts filename convention.
+                def buildFiles = [p.buildFile] + variant.proguardFiles.get().collect { it.asFile }
+                records.add([module_id:p.path, directory:p.projectDir.absolutePath,
+                    build_directory:p.layout.buildDirectory.get().asFile.absolutePath,
+                    name:variant.name+'BuildLogic', variant:variant.name, role:'build_logic',
+                    source_sets:[[name:'referenced-build-files', roots:buildFiles.collect { it.absolutePath }.sort().unique()]]])
+            }
+            jvmProjects.findAll { it.extensions.findByName('android') == null }.each { p ->
+                p.extensions.getByName('sourceSets').each { sourceSet ->
+                    if (selectedModules.contains(p.path) && !(sourceSet.name in [
+                        org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME, org.gradle.api.tasks.SourceSet.TEST_SOURCE_SET_NAME]))
+                        limitations.add('custom_jvm_artifact_membership_unproven:'+p.path+':'+sourceSet.name)
+                    def role = !selectedModules.contains(p.path) ? 'host_tool' :
+                        sourceSet.name == org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME ? 'app_source' :
+                        sourceSet.name == org.gradle.api.tasks.SourceSet.TEST_SOURCE_SET_NAME ? 'unit_test' : 'host_tool'
+                    records.add([module_id:p.path, directory:p.projectDir.absolutePath,
+                        build_directory:p.layout.buildDirectory.get().asFile.absolutePath,
+                        name:sourceSet.name, variant:'main', role:role,
+                        source_sets:[[name:sourceSet.name, roots:sourceSet.allSource.srcDirs.collect { it.absolutePath }.sort().unique()]]])
+                }
+            }
+            def loader = app.project.plugins.findPlugin('com.android.application').class.classLoader
+            def kotlinPlugin = app.project.plugins.findPlugin('kotlin-android')
+            if (kotlinPlugin == null) throw new GradleException('Scope requires the supported Kotlin Android toolchain')
+            def toolchain = [agp:loader.loadClass('com.android.Version').getField('ANDROID_GRADLE_PLUGIN_VERSION').get(null),
+                gradle:root.gradle.gradleVersion, jdk:System.getProperty('java.specification.version'),
+                kotlin:kotlinPlugin.class.classLoader.loadClass('org.jetbrains.kotlin.config.KotlinCompilerVersion').getField('VERSION').get(null)]
+            def result = [schema_version:1, app_project:request.app_project, variant:request.variant,
+                application_id:app.variant.applicationId.get(),
+                toolchain:toolchain, limitations:limitations.sort().unique(),
+                components:records.sort { a,b -> (a.module_id+'|'+a.name) <=> (b.module_id+'|'+b.name) }]
+            def destination = new File(request.output)
+            if (destination.exists()) throw new GradleException('Scope output is immutable; select a new work directory')
+            destination.text = JsonOutput.toJson(result)
+        }
+    }
+}

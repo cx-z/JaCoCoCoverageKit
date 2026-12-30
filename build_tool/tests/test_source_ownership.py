@@ -59,8 +59,11 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
             compilers=[dict(module_id=':app',git=snapshot,directory=str(self.work/'compiler'),
                 class_sha256=classes,sources={str(self.repo/path):sha for path,sha in files.items()})],apk=str(apk))
         (self.work/'gradle-inputs.json').write_bytes(encoded(export))
-        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=({},[],{})), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.GitRepository'):
-            _,artifacts = assemble(dict(repository=snapshot,metadata=metadata,toolchain={},app_project=':app'),self.work,probes)
+        from coverage_android.source_scope import exporter_identity
+        (self.work/'gradle-source-scope.json').write_bytes(encoded(dict(app_project=':app',variant='debug')))
+        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=({},[],{})), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.GitRepository'), patch('coverage_android.source_scope.normalize',return_value={}):
+            _,artifacts = assemble(dict(repository=snapshot,metadata=metadata,toolchain={},app_project=':app',
+                source_scope_exporter=exporter_identity()),self.work,probes)
         with ZipFile(artifacts['analysis_bundle']) as archive:
             return {name:archive.read(name) for name in archive.namelist()}
 

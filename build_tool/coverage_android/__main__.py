@@ -10,10 +10,17 @@ import subprocess
 import uuid
 
 from .identity import durable_json, durable_copy, encoded, digest, freeze_repository, git, verify_repository
-from .transport import PackagingClient
+from .transport import PackagingClient, PackagingUpgradeRequired
 from .paths import SDK_ROOT, repository_path
 
 SDK = SDK_ROOT
+SOURCE_SCOPE_CONTRACT = 'android-source-scope/1'
+
+
+def require_scope_server(capability):
+    """Reject version mismatch before a Build context or artifact upload is created."""
+    if capability.get('source_scope_contract')!=SOURCE_SCOPE_CONTRACT:
+        raise PackagingUpgradeRequired('The server does not support android-source-scope/1. Deploy and verify the compatible server before preparing or registering a new-format Build.')
 
 
 def client(endpoint):
@@ -49,6 +56,7 @@ def prepare(args):
     capability = capabilities.get("platforms", {}).get("android", {})
     if capability.get("registration") is not True or capability.get("build_schema") != 2:
         raise ValueError("Android registration unavailable")
+    require_scope_server(capability)
     cycle = transport.request("GET", "/api/v1/cycles/" + config["cycle_id"])["cycle"]
     if cycle["head_sha"] != repository["commit"] or cycle["status"] != "active" or cycle.get("lifecycle", "active") != "active":
         raise ValueError("Cycle head differs from clean checkout or Cycle is inactive")
@@ -66,11 +74,13 @@ def prepare(args):
         metadata["run_aggregation_contract"] = "android-run-aggregation/1"
     args.work.mkdir(mode=0o700, parents=True, exist_ok=False)
     durable_json(args.work / "metadata.json", metadata)
+    from .source_scope import exporter_identity
     durable_json(args.work / "context.json", dict(schema_version=1, repository=repository,
         metadata=metadata, run_aggregation_contract=metadata.get("run_aggregation_contract"), round_confirmation=cycle.get("round_confirmation"), app_project=config["app_project"], toolchain=config["toolchain"],
         engine_profile=json.loads((SDK / 'helper/engine-profile.json').read_bytes()),
         runtime_aar_sha256=digest((SDK / "runtime/build/outputs/aar/coverage-runtime-debug.aar").read_bytes()),
-        plugin_sha256=digest((SDK / "gradle/coverage.init.gradle").read_bytes())))
+        plugin_sha256=digest((SDK / "gradle/coverage.init.gradle").read_bytes()),
+        source_scope_exporter=exporter_identity(),source_scope_contract=SOURCE_SCOPE_CONTRACT))
 
 
 def verify_frozen_contract(context, work):
@@ -88,6 +98,8 @@ def build(args):
     from ioscoverage.analysis.android.toolchain import verify_helper
     context = json.loads((args.work / "context.json").read_bytes())
     verify_frozen_contract(context, args.work)
+    if context.get('source_scope_contract')!=SOURCE_SCOPE_CONTRACT:
+        raise PackagingUpgradeRequired('This context predates source-scope support; prepare a fresh Build with a compatible server.')
     verify_repository(context["repository"])
     plugin = SDK / "gradle/coverage.init.gradle"
     if digest(plugin.read_bytes()) != context["plugin_sha256"]:
@@ -97,15 +109,21 @@ def build(args):
         raise ValueError("runtime AAR changed since prepare")
     if (args.work / "gradle-inputs.json").exists():
         raise ValueError("build context already used; prepare a fresh Build")
+    from .source_scope import SCRIPT, exporter_identity
+    if context.get('source_scope_exporter') != exporter_identity():
+        raise ValueError('scope exporter changed or context requires upgrade; prepare a fresh Build')
+    durable_json(args.work/'scope-request.json', dict(app_project=context['app_project'],
+        variant=context['metadata']['variant'], output=str((args.work/'gradle-source-scope.json').resolve())))
     engine = verify_helper(args.helper)
     if engine['profile'] != context['engine_profile']:
         raise ValueError('engine profile changed since prepare')
     subprocess.run([str(args.gradle.resolve()), "--no-configuration-cache", "--no-build-cache", "--rerun-tasks",
         "-I", str(plugin), "-Dcoverage.context=" + str((args.work / "context.json").resolve()),
+        "-I", str(SCRIPT), "-Dcoverage.scope.request="+str((args.work/'scope-request.json').resolve()),
         "-Dcoverage.runtime.aar=" + str(runtime),
         "-Dcoverage.engine.home=" + str(args.helper.resolve()),
         "-Dcoverage.engine.manifest.sha256=" + digest((args.helper / 'engine.json').read_bytes()),
-        context["app_project"] + ":coverageExport"], cwd=context["repository"]["root"], check=True)
+        context["app_project"] + ":coverageExport", ':coverageScopeExport'], cwd=context["repository"]["root"], check=True)
     finalize(args)
 
 
@@ -117,7 +135,12 @@ def finalize(args):
     if (args.work / 'manifest.json').exists():
         raise ValueError('Build is already finalized')
     verify_frozen_contract(context, args.work)
+    if context.get('source_scope_contract')!=SOURCE_SCOPE_CONTRACT:
+        raise PackagingUpgradeRequired('This context predates source-scope support; prepare a fresh Build with a compatible server.')
     verify_repository(context['repository'])
+    from .source_scope import exporter_identity
+    if context.get('source_scope_exporter') != exporter_identity():
+        raise ValueError('scope exporter changed since prepare')
     if digest((SDK / 'gradle/coverage.init.gradle').read_bytes()) != context['plugin_sha256']:
         raise ValueError('build exporter changed after prepare')
     if digest((SDK / 'runtime/build/outputs/aar/coverage-runtime-debug.aar').read_bytes()) != context['runtime_aar_sha256']:
@@ -154,6 +177,8 @@ def register(args):
         if path.is_symlink() or path.stat().st_size != descriptor["size"] or digest(path.read_bytes()) != descriptor["sha256"]:
             raise ValueError("built artifact changed before registration")
     transport = client(context["metadata"]["server_url"])
+    if context.get('source_scope_exporter') is not None:
+        require_scope_server(transport.request('GET','/api/v1/capabilities').get('platforms',{}).get('android',{}))
     receipt = transport.register(manifest, artifacts, **({"round_confirmation":context["round_confirmation"]} if context.get("round_confirmation") is not None else {}))
     if any(receipt.get(k) != manifest[k] for k in ("build_id", "cycle_id")) or receipt.get("artifact_state") != "ready":
         raise ValueError("registration receipt identity mismatch")
@@ -193,6 +218,35 @@ def register(args):
         raise
 
 
+def export_scope(args):
+    """Export a fixed head model independently of APK construction or credentials."""
+    from .source_scope import export
+    export(args.repository, app_project=args.app_project, variant=args.variant,
+           gradle=args.gradle, work=args.work, expected_commit=args.git_sha)
+
+
+def submit_scope(args):
+    """Submit a fixed model with packaging credentials, without preparing an APK."""
+    from ioscoverage.storage.android_source_scope import MAX_BYTES,validate
+    if str(uuid.UUID(args.cycle_id))!=args.cycle_id:
+        raise ValueError('scope Cycle ID must be canonical')
+    path=args.work/'source-scope.json'
+    if path.is_symlink() or path.stat().st_size>MAX_BYTES:
+        raise ValueError('scope model is missing or exceeds its limit')
+    model=json.loads(path.read_bytes())
+    validate(model,git_sha=model['git_sha'])
+    if model['compiler_inputs']:
+        raise ValueError('model-only submission cannot claim compilation')
+    receipt=client(args.server_url).request('POST','/api/v1/cycles/'+args.cycle_id+'/source-scope',encoded(model))
+    if receipt.get('status')!='registered' or not re.fullmatch('[0-9a-f]{64}',receipt.get('context_sha256','')):
+        raise ValueError('source scope receipt is invalid')
+    directory=args.work/'scope-receipts';directory.mkdir(mode=0o700,exist_ok=True)
+    destination=directory/(receipt['context_sha256']+'.json')
+    if destination.exists() and json.loads(destination.read_bytes())!=receipt:
+        raise ValueError('source scope receipt conflicts')
+    durable_json(destination,receipt)
+
+
 def main():
     """Parse repository-relative operator paths and run the selected packaging gate."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -210,13 +264,25 @@ def main():
     r = commands.add_parser("register")
     r.add_argument("--apksigner", type=repository_path, required=True)
     r.add_argument("--distribution", type=repository_path, required=True)
+    s = commands.add_parser('export_scope')
+    s.add_argument('--repository', type=repository_path, required=True)
+    s.add_argument('--app-project', required=True)
+    s.add_argument('--variant', required=True)
+    s.add_argument('--git-sha', required=True)
+    s.add_argument('--gradle', type=repository_path, required=True)
+    i = commands.add_parser('submit_scope')
+    i.add_argument('--server-url', required=True)
+    i.add_argument('--cycle-id', required=True)
     args = parser.parse_args()
     args.work = args.work.resolve()
     try:
         globals()[args.command](args)
+    except PackagingUpgradeRequired as error:
+        parser.exit(1,str(error)+'\n')
     except (ValueError, OSError, subprocess.SubprocessError, KeyError):
         # Exceptions from tools, URLs or APK metadata can include credentials.
-        parser.exit(1, "Coverage gate failed; no verified distribution was published.\n")
+        parser.exit(1, "Source scope operation failed; no verified receipt was recorded.\n" if args.command in ('export_scope','submit_scope') else
+                    "Coverage gate failed; no verified distribution was published.\n")
 
 
 if __name__ == "__main__":
