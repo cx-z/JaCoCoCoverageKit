@@ -29,6 +29,8 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
         self.sources = {'src/actual/History.kt':self.fixture['sources']['History.kt'],
             'src/actual/Inline.kt':self.fixture['sources']['Inline.kt'],
             'src/fixture/History.kt':'package decoy\n'+ '// not compiled instructions\n'*60}
+        self.generated_classes = {}
+        self.artifact_info = ({},[],{})
 
     def export(self):
         """Freeze actual fixture bytes and source membership, then invoke production assemble."""
@@ -49,6 +51,12 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(raw)
         snapshot = dict(root=str(self.repo),commit='a'*40,files=files,children={})
+        for name,data in self.generated_classes.items():
+            raw = base64.b64decode(data)
+            path = self.work/'classes'/(name+'.class')
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(raw)
+            probes[name] = (str(jacoco_class_id(raw)),1)
         metadata = dict(build_id='fixture-build',variant='debug')
         apk = self.work/'app.apk'
         with ZipFile(apk,'w') as archive:
@@ -61,11 +69,35 @@ class CompilerSourceOwnershipTests(unittest.TestCase):
         (self.work/'gradle-inputs.json').write_bytes(encoded(export))
         from coverage_android.source_scope import exporter_identity
         (self.work/'gradle-source-scope.json').write_bytes(encoded(dict(app_project=':app',variant='debug')))
-        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=({},[],{})), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.GitRepository'), patch('coverage_android.source_scope.normalize',return_value={}):
+        with patch('coverage_android.bundle.verify_repository'), patch('coverage_android.bundle.resolved_artifacts',return_value=self.artifact_info), patch('coverage_android.bundle.validate_bundle'), patch('coverage_android.bundle.GitRepository'), patch('coverage_android.source_scope.normalize',return_value={}):
             _,artifacts = assemble(dict(repository=snapshot,metadata=metadata,toolchain={},app_project=':app',
                 source_scope_exporter=exporter_identity()),self.work,probes)
         with ZipFile(artifacts['analysis_bundle']) as archive:
             return {name:archive.read(name) for name in archive.namelist()}
+
+    def test_shared_external_resource_namespace_retains_every_origin(self):
+        """A merged R has one stable key, all AAR origins and only AGP COPY probes."""
+        self.generated_classes = json.loads((Path(__file__).parent/'fixtures/resource_classes.json').read_bytes())
+        components = ['vendor:core:1','vendor:sdk:1']
+        descriptors = [dict(component=name,filename='fixture.aar',sha256='a'*64,namespace='resources') for name in components]
+        self.artifact_info = ({},descriptors,{'resources':{'external:'+name for name in components}})
+        bundle = self.export()
+        classes = json.loads(bundle['class-index.json'])['classes']
+        resources = [c for c in classes if c['name'].startswith('resources/R')]
+        self.assertEqual(len(resources),2)
+        for entry in resources:
+            self.assertEqual(entry['module_id'],'external:vendor:core:1')
+            self.assertEqual(entry['artifact_origins'],components)
+            self.assertEqual(entry['source_status'],'generated/no_source')
+            self.assertIsNone(entry['source_root_id'])
+            self.assertEqual(entry['probe_count'],0)
+
+    def test_shared_namespace_cannot_choose_a_project_owner(self):
+        """An external resource namespace cannot resolve conflicting project provenance."""
+        self.generated_classes = json.loads((Path(__file__).parent/'fixtures/resource_classes.json').read_bytes())
+        self.artifact_info = ({},[],{'resources':{'external:vendor:sdk:1',':business'}})
+        with self.assertRaisesRegex(ValueError,'class has no resolved artifact or generated module owner'):
+            self.export()
 
     def test_directory_match_cannot_override_actual_declared_package(self):
         """Both files are compiler inputs; only the package-correct file can own green lines."""

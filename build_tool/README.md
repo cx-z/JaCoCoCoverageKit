@@ -66,6 +66,11 @@ and BuiltArtifactsLoader. No production intermediates path is guessed. All
 compiler executions bind Build identity as an input, disable cache reuse, and
 record actual before/after source inputs and destination directories. Generated source roots bind executed generator/compiler inputs and exact output SHA maps. Ambiguous or missing business source bindings fail explicitly. Independent Git roots and nested gitlinks retain their own immutable identities.
 
+AGP-generated R classes can combine several external AARs with the same resource
+namespace. Their generated/no_source record uses the first sorted component as
+its stable key and retains every contributor in artifact_origins. Only intrinsic
+AGP COPY classes qualify; conflicting project ownership still rejects.
+
 For each SourceFile, ownership must match both the compiler task's frozen source
 inventory and the source's lexical package declaration. Kotlin source directories
 need not mirror packages; a matching directory never overrides a conflicting

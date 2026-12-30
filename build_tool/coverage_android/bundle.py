@@ -220,11 +220,15 @@ def assemble(context, work, probe_records):
                     (name == m["namespace"].replace('.','/')+'/R' or name.startswith(m["namespace"].replace('.','/')+'/R$'))]
                 if not generated_modules:
                     generated_modules = sorted(external_namespaces.get(name.rsplit('/',1)[0].replace('/','.'),set())) if name.rsplit('/',1)[-1].split('$',1)[0] == 'R' else []
-                if len(generated_modules) != 1 or not exclusion_reason(name,"8.10.1"):
+                if (not generated_modules or not exclusion_reason(name,"8.10.1") or
+                    (len(generated_modules) > 1 and not all(module.startswith('external:') for module in generated_modules))):
                     raise ValueError("class has no resolved artifact or generated module owner: "+name)
+                # AGP merges external AAR resources sharing one namespace into R.
+                # Use a stable existing component as its key and retain every
+                # contributor; this never resolves ambiguous business sources.
                 record.update(module_id=generated_modules[0],source_status="generated/no_source")
                 if generated_modules[0].startswith('external:'):
-                    record['artifact_origins'] = [generated_modules[0][len('external:'):]]
+                    record['artifact_origins'] = [module[len('external:'):] for module in generated_modules]
             record["compiler_sha256"] = digest(compiled)
             if compiled != raw:
                 transforms[name] = [dict(transform="public-scoped-classes:"+digest(encoded(pipeline["plugins"])),before=digest(compiled),after=digest(raw))]
