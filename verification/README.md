@@ -100,6 +100,8 @@ retention, a usable Android report, or final target-host/iOS acceptance.
 
 `serve_host_pipeline.py` creates only a new isolated registry/runtime/Cycle and
 runs actual prepare → build → register → GET/APK/signature → private distribution.
+Use `--jdk` for the packaging host JDK and optional `--analysis-jdk` for the
+independent service JDK. The fixture records the packaging JVM's actual version.
 It never repacks the APK. `--resume` only resumes frozen validation and exact
 registration against that stopped disposable runtime. The service can receive
 explicit device uploads and uses the real process worker/formal analyzer.

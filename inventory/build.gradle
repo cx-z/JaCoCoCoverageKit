@@ -1,5 +1,8 @@
 plugins { id 'java' }
 
+// 构建组件在 JDK 17/21 上使用相同的最低运行目标，不继承提供方编译机的字节码版本。
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
 dependencies { implementation 'org.jacoco:org.jacoco.core:0.8.16' }
 dependencyLocking { lockAllConfigurations() }
 

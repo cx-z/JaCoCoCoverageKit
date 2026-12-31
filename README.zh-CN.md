@@ -8,9 +8,9 @@
 
 主要面向 Kotlin 应用，也兼容 Java，适用于内部调试包的真机测试与人工测试。SDK 保存运行证据并由用户主动上传，服务端负责增量覆盖率与报告；本仓库提供配套的 JaCoCo 分析工具。
 
-SDK 版本为 **0.1.3**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
+SDK 版本为 **0.1.4**。runtime AAR 使用该项目版本；JaCoCo、AGP 和其他依赖各自独立版本管理。源码可获取不代表已有远程 AAR 发布或服务部署，使用时按组件文档构建并固定兼容版本。
 
-独立构建包、AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.3 的打包方式与兼容要求见[变更记录](CHANGELOG.md)，跨启动合并仍保持关闭。
+独立构建包、AAR、源码包及 SHA-256 校验清单见 [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases)。0.1.4 的打包方式与兼容要求见[变更记录](CHANGELOG.md)，跨启动合并仍保持关闭。
 
 ## 与 Hub 和服务端的关系
 
@@ -47,7 +47,7 @@ SDK 不计算 MR diff 或历史覆盖继承。服务端按已登记项目选择�
 ## 接入前准备
 
 1. 按 [服务端部署指引](https://github.com/cx-z/CodeCoverageServer/blob/main/README.zh-CN.md) 部署兼容服务，登记 Android 业务项目，并准备 GitLab 与业务源码的读取权限。
-2. 按 runtime / helper 文档准备匹配的 JDK、Gradle、AGP 和 Android SDK。当前 runtime 文档指定 AGP 8.10.1、JDK 21 和 SDK 35；宿主完整工具链以所选版本的构建说明为准。
+2. 打包机支持 JDK 17 或 21，沿用 AGP 8.10.1、Gradle 8.13、Kotlin 1.8.10 和 SDK 35。服务端分析 helper 继续使用其独立的 JDK 21 环境。
 3. 构建独立 runtime AAR 和 helper 安装目录，并在服务端配置有效的 Android 分析引擎。安装缺失或身份校验失败时，应明确显示不可用。
 4. 在 Web `/cycles/` 提交已登记项目的 MR，取得 `cycle_id`。
 

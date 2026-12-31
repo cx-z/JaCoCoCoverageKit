@@ -10,6 +10,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import signal
 import sys
 import threading
@@ -44,7 +45,8 @@ def run(args):
     paths = RuntimePaths.from_root(args.output / 'runtime')
     paths.prepare_directories()
     durable_json(paths.projects_file,registry.to_document())
-    durable_json(paths.root / 'config/android_analysis.json',dict(java=str(args.jdk.resolve() / 'bin/java'),helper_home=str(SDK_ROOT / 'helper/build/install/android-coverage-helper')))
+    analysis_jdk = args.analysis_jdk or args.jdk
+    durable_json(paths.root / 'config/android_analysis.json',dict(java=str(analysis_jdk.resolve() / 'bin/java'),helper_home=str(SDK_ROOT / 'helper/build/install/android-coverage-helper')))
     logger = logging.getLogger('host-fixture')
     logger.addHandler(logging.NullHandler())
     logger.propagate = False
@@ -75,9 +77,14 @@ def run(args):
             origin = 'http://127.0.0.1:'+str(server.server_port)
             config = args.output / 'config.json'
             if not previous:
+                version = subprocess.check_output([str(args.jdk / 'bin/java'), '-XshowSettings:properties', '-version'],
+                                                  stderr=subprocess.STDOUT, text=True)
+                major = re.search(r'(?m)^\s*java.specification.version = ([0-9]+)\s*$', version)
+                if not major:
+                    raise ValueError('build JDK did not report java.specification.version')
                 durable_json(config,dict(repository=str(repository),server_url=origin,cycle_id=cycle_id,target_ref=args.target_ref,
                 app_project=':app',variant=args.variant,application_id=args.application_id,version_name=args.version_name,
-                version_code=args.version_code,toolchain=dict(agp='8.10.1',gradle='8.13',kotlin='1.8.10',jdk='21')))
+                version_code=args.version_code,toolchain=dict(agp='8.10.1',gradle='8.13',kotlin='1.8.10',jdk=major[1])))
             os.environ['COVERAGE_PACKAGING_TOKEN'] = 'fixture-packaging'
             os.environ['COVERAGE_RUN_UPLOAD_TOKEN'] = 'fixture-run'
             os.environ['JAVA_HOME'] = str(args.jdk.resolve())
@@ -120,6 +127,7 @@ if __name__ == '__main__':
     p.add_argument('--version-code',type=int,required=True)
     p.add_argument('--gradle',type=repository_path,required=True)
     p.add_argument('--jdk',type=repository_path,required=True)
+    p.add_argument('--analysis-jdk',type=repository_path,help='Independent service JDK; defaults to the build host JDK')
     p.add_argument('--apksigner',type=repository_path,required=True)
     p.add_argument('--serve-seconds',type=int,default=1800)
     p.add_argument('--resume',action='store_true',help='Resume only a stopped disposable test service and frozen outputs')

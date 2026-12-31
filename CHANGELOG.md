@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- Support JDK 17 and JDK 21 on Coverage Debug build hosts while preserving the
+  actual compiler JDK in the immutable build and source-scope evidence.
+- Compile the build-only inventory with `--release 17`, independently of the
+  provider's JDK. Keep the pinned instrumentation profile and dependencies.
+- Runtime AAR version is 0.1.4; collection, upload and APK identity contracts
+  are unchanged. The service analysis installation remains independent.
+
 ## 0.1.3
 
 - Package Coverage Debug with the standalone build kit. The build host needs

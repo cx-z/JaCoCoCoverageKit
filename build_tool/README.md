@@ -10,7 +10,7 @@ not prove runtime acceptance.
 
 Use the provider's unpacked `android-build-kit/1` on macOS or Linux. Keep the kit
 read-only and separate from private configuration, work and output. Its scripts,
-JARs and AAR are portable. Install Python 3.9+ (standard library), Git, JDK 21,
+JARs and AAR are portable. Install Python 3.9+ (standard library), Git, JDK 17 or 21,
 Android SDK 35 and build-tools 35.0.0 for the machine's OS and CPU. Use the
 project Gradle 8.13 wrapper, AGP 8.10.1 and Kotlin 1.8.10. The ordinary Debug
 project must build with its normal dependencies and signing configuration.
@@ -20,6 +20,11 @@ atomic rename and directory fsync. Set JAVA_HOME and ANDROID_HOME locally.
 The service origin must be reachable from the packager and the phone. It may
 run on a different host and OS. No service checkout, data directory, analysis
 installation, Xcode, shell profile change or Python package installation is needed.
+
+The build-only inventory is compiled with Java `--release 17`, even when the
+provider uses JDK 21. Prepare records the host's actual JDK; compiler and
+source-scope exports must still match it. JDK 11 is not supported by the current
+AGP. The service helper has independent runtime requirements.
 
 Supply distinct COVERAGE_PACKAGING_TOKEN and COVERAGE_RUN_UPLOAD_TOKEN through
 the CI secret environment. Only the restricted Run token enters the private

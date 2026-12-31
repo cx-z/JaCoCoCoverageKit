@@ -148,6 +148,32 @@ class PackagingGatesTests(unittest.TestCase):
                 self.assertFalse(args.work.exists())
                 self.assertEqual(factory.return_value.request.call_count, 1)
 
+    def test_prepare_preserves_supported_jdk_and_rejects_unsupported_versions(self):
+        config = dict(repository=str(self.repo), server_url="http://localhost:1", cycle_id=str(uuid.uuid4()),
+            target_ref="HEAD", app_project=":app", variant="debug", application_id="coverage.fixture",
+            version_name="1", version_code=1, toolchain=dict(agp="8.10.1", gradle="8.13", kotlin="1.8.10", jdk="17"))
+        config_path = self.root / "config.json"
+        for jdk in ("17", "21", "11", "16", "22"):
+            with self.subTest(jdk=jdk):
+                config["toolchain"]["jdk"] = jdk
+                config_path.write_text(json.dumps(config))
+                args = argparse.Namespace(config=config_path, work=self.root / ("work-" + jdk))
+                with patch.dict(os.environ, COVERAGE_PACKAGING_TOKEN="packaging", COVERAGE_RUN_UPLOAD_TOKEN="run"), \
+                        patch("coverage_android.__main__.client") as factory:
+                    factory.return_value.request.side_effect = [
+                        dict(platforms=dict(android=dict(registration=True, build_schema=2,
+                            source_scope_contract="android-source-scope/1"))),
+                        dict(cycle=dict(head_sha=self.git("rev-parse", "HEAD").decode().strip(), status="active"))]
+                    if jdk in ("17", "21"):
+                        prepare(args)
+                        context = json.loads((args.work / "context.json").read_bytes())
+                        self.assertEqual(context["toolchain"]["jdk"], jdk)
+                    else:
+                        with self.assertRaises(ValueError):
+                            prepare(args)
+                        factory.assert_not_called()
+                        self.assertFalse(args.work.exists())
+
     def test_endpoint_cannot_redirect_credentials_via_url_fields(self):
         for url in ("http://user:password@host", "https://host/path", "https://host?token=x", "file:///tmp/test"):
             with self.assertRaises(ValueError):

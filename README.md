@@ -6,9 +6,9 @@ JaCoCoCoverageKit is the Android runtime code coverage SDK, build tooling and Ja
 
 During real-device and manual QA testing, the SDK collects and persists JaCoCo exec data for explicit upload. [CodeCoverageServer](https://github.com/cx-z/CodeCoverageServer) invokes the matching helper and owns coverage analysis, Git diff coverage, historical mapping and reports. Build the runtime AAR and helper from source; Release / R8, Native, multiple processes and dynamic code are unsupported.
 
-SDK version: **0.1.3**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
+SDK version: **0.1.4**. The runtime AAR uses this project version; JaCoCo, AGP and other dependencies have independent versions. Source availability does not imply remote AAR publication or service deployment. Pin compatible revisions and follow the build steps below.
 
-Download the standalone build kit, AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.3 build kit and compatibility requirements. Cross-launch merging remains disabled.
+Download the standalone build kit, AAR, source archive and SHA-256 checksums from [GitHub Releases](https://github.com/cx-z/JaCoCoCoverageKit/releases). See [the changelog](CHANGELOG.md) for the 0.1.4 build kit and compatibility requirements. Cross-launch merging remains disabled.
 
 ## Relationship to Hub and the server
 
@@ -45,7 +45,7 @@ The SDK does not calculate MR diffs or historical inheritance. The server select
 ## Prerequisites
 
 1. Deploy a compatible service using the [server guide](https://github.com/cx-z/CodeCoverageServer/blob/main/README.md), register the Android application project, and prepare read access to GitLab and application source.
-2. Prepare matching JDK, Gradle, AGP, and Android SDK versions using the runtime / helper documentation. The current runtime documentation specifies AGP 8.10.1, JDK 21, and SDK 35; follow your selected version's build instructions for the complete host toolchain.
+2. Prepare matching JDK, Gradle, AGP, and Android SDK versions. Packaging supports JDK 17 or 21 with AGP 8.10.1, Gradle 8.13, Kotlin 1.8.10 and SDK 35. The service analysis helper retains its independent JDK 21 requirement.
 3. Build the independent runtime AAR and helper installation, then configure a valid Android analysis engine on the server. Missing installations or failed identity checks must remain explicitly unavailable.
 4. Submit the registered project's MR in Web `/cycles/` to obtain a `cycle_id`.
 

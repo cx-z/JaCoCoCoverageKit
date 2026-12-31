@@ -56,7 +56,8 @@ def prepare(args):
         raise ValueError("invalid app project path")
     if type(config["version_code"]) is not int or config["version_code"] <= 0:
         raise ValueError("invalid version code")
-    if config["toolchain"] != dict(agp="8.10.1", gradle="8.13", kotlin="1.8.10", jdk="21"):
+    if not any(config["toolchain"] == dict(agp="8.10.1", gradle="8.13", kotlin="1.8.10", jdk=jdk)
+               for jdk in ("17", "21")):
         raise ValueError("only the validated toolchain is supported")
     for field in ("cycle_id",):
         if str(uuid.UUID(config[field])) != config[field]:
